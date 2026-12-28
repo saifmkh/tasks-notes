@@ -58,7 +58,7 @@ a.ib{color:inherit;text-decoration:none}
 .rmenu .lab{font-size:13px;color:var(--muted);font-weight:600;width:100%}
 .ib{position:relative;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;flex:none}
 .ib svg{width:20px;height:20px}
-.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 .nav button{border:0;background:none;padding:8px 2px 9px;display:grid;justify-items:center;gap:2px;font-size:12px;font-weight:600;color:var(--muted);min-height:58px}
 .nav button svg{width:22px;height:22px}
 .nav button[aria-current=page]{color:var(--brand)}
@@ -82,6 +82,7 @@ main{padding:14px max(4vw,14px) 100px;max-width:1100px;width:100%;margin:0 auto}
  <a id="docBtn" class="ib" target="_blank" rel="noopener" href="#" title="Open in Google" aria-label="Open in Google"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg></a>
 </header>
 <nav class="nav" aria-label="Sections">
+ <button data-v="pad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4M13 20h7"/></svg>Pad</button>
  <button data-v="tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>Tasks</button>
  <button data-v="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Notes</button>
  <button data-v="health"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>Health</button>
@@ -113,8 +114,37 @@ label.f{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
 .mic.on{background:var(--brand);color:#fff;border-color:var(--brand);animation:pulse .8s infinite alternate}
 </style>
 
+<!-- SCRATCH PAD -->
+<section id="v-pad" class="view hide">
+<style>
+.pbar{display:flex;gap:8px;align-items:center;margin:10px 0 8px}
+.pbar .small{flex:1;min-width:0}
+.pbar .ib{width:44px;height:44px}
+#pText{display:block;width:100%;min-height:44vh;field-sizing:content;resize:none;font-size:17px;line-height:1.55;padding:14px;background:var(--panel);border-radius:16px}
+#pText:focus-visible{outline:0;border-color:var(--brand2)}
+#pPhotos{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));margin-top:10px}
+.pcard{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px}
+.pimg{width:92px;height:92px;border:0;padding:0;border-radius:10px;overflow:hidden;background:var(--soft2);display:grid;place-items:center;font-size:12px;color:var(--muted)}
+.pimg img{width:92px;height:92px;object-fit:cover;display:block}
+.pmeta{display:grid;gap:4px;align-content:start}
+.chipb{border:0;border-radius:99px;background:var(--soft);color:var(--acc);font-weight:700;font-size:14px;padding:6px 14px;min-height:40px}
+.pdel{border:0;background:none;color:var(--muted);min-width:40px;min-height:40px;font-size:17px;font-weight:600}
+.pdel[data-sure="1"]{color:var(--p1);font-size:14px}
+.pfull{overflow:auto;max-height:74vh;border-radius:12px;background:#fff}.pfull img{display:block;max-width:100%;margin:auto}
+</style>
+<div class="tabrow"><div class="tabs" id="pTabs" aria-label="Pads"></div><button class="ib" id="pNew" aria-label="New pad" title="New pad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
+<div class="pbar"><span class="small muted" id="pStat" role="status"></span>
+<button class="ib" id="pCam" aria-label="Take a photo" title="Take a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+<button class="ib" id="pGal" aria-label="Add photos" title="Add photos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3 2.5 4-4 4.5 4"/></svg></button>
+<button class="ib" id="pCopy" aria-label="Copy text" title="Copy text"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+<button class="btn sm" id="pClear" style="min-height:44px">Clear</button></div>
+<input type="file" id="pCamIn" accept="image/*" capture="environment" hidden><input type="file" id="pGalIn" accept="image/*" multiple hidden>
+<textarea id="pText" placeholder="Write anything…" aria-label="Scratch pad"></textarea>
+<div id="pPhotos"></div>
+</section>
+
 <!-- TASKS -->
-<section id="v-tasks" class="view">
+<section id="v-tasks" class="view hide">
 <style>
 .ask{display:flex;gap:8px;align-items:stretch}
 .ask textarea{background:var(--panel);box-shadow:var(--shadow)}

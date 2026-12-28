@@ -50,7 +50,7 @@ async function signIn(){
     await loadSettings();refreshView()},
    error_callback:e=>{end();if(e?.type!=='popup_closed')toast(e?.type==='popup_failed_to_open'?'The sign-in window was blocked. Tap Connect again.':'Sign-in failed. Try again.',{err:1})}}).requestAccessToken({prompt:''})}
  catch(e){end();toast(errText(e),{err:1})}}
-function connUI(){const n=qGet().length,on=online(),t=T.get(),b=$('#conn'),w=n?`${n} change${n===1?'':'s'} waiting to sync`:'';
+function connUI(){const n=qGet().length+padDirty(),on=online(),t=T.get(),b=$('#conn'),w=n?`${n} change${n===1?'':'s'} waiting to sync`:'';
  b.classList.toggle('hide',!!t&&on);$('#connBtn').classList.toggle('hide',!on);
  $('#connTxt').textContent=on?(w||'Not connected to Google'):('Offline'+(w?' · '+w:''))}
 async function gfetch(url,opt,server){
@@ -97,7 +97,7 @@ function errText(e){const s=e?.server||'Google';switch(e?.code){
  case 'moved':return 'That row changed since the app loaded, so nothing was written. Refreshed: please try again.';
  default:return `Couldn't reach ${s}${e?.message?': '+String(e.message).slice(0,120):''}.`}}
 function setSync(state,e){$('#sync').className='sdot'+(state==='busy'?' busy':state==='err'?' err':'');const t=state==='busy'?'Syncing…':state==='err'?errText(e):`Synced ${S.syncedAt?.slice(11)||''} · tap to refresh`;const b=$('#refreshBtn');b.title=t;b.setAttribute('aria-label','Refresh. '+t)}
-function toast(msg,opt={}){const t=$('#toast');t.className='toast'+(opt.err?' err':'');const lab=opt.undo?'Undo':opt.act?.[0];t.innerHTML=`<span>${esc(msg)}</span>${lab?`<button>${esc(lab)}</button>`:''}`;if(lab)t.querySelector('button').onclick=()=>{t.classList.add('hide');(opt.undo||opt.act[1])()};clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.add('hide'),opt.err?7000:4500)}
+function toast(msg,opt={}){const t=$('#toast');t.className='toast'+(opt.err?' err':'');const lab=opt.undo?'Undo':opt.act?.[0];t.innerHTML=`<span>${esc(msg)}</span>${lab?`<button>${esc(lab)}</button>`:''}`;if(lab)t.querySelector('button').onclick=()=>{t.classList.add('hide');(opt.undo||opt.act[1])()};clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.add('hide'),opt.ms||(opt.err?7000:4500))}
 /* personal settings (file IDs, habit list) live in the private Tasks sheet, never in this public code */
 function applySettings(c){if(!c?.files)return false;({notes:NOTES,perm:PERM,about:ABOUT,long:LONG,health:HL}=c.files);
  DOCS={perm:[PERM,'Permanent notes'],about:[ABOUT,'About me']};const h=c.health||{};HF=h.fields||[];HABITS=h.habits||[];SCORED=HABITS.filter(x=>x.rule).map(x=>x.k);HN=Object.fromEntries(HABITS.map(x=>[x.k,x.l]));CNT=h.count||null;MED=h.med||null;
@@ -591,21 +591,142 @@ $('#pRange').addEventListener('click',e=>{const b=e.target.closest('[data-r]');i
 $('#pEx').addEventListener('change',e=>{H.ex=e.target.value;renderProg()});
 $('#bwAdd').onclick=async()=>{const w=num($('#bwIn').value);if(w===''){toast('Type your weight in kg',{err:1});return}try{await call(GS,'append_values',{spreadsheetId:HL,range:"'Body weight'!A:C",values:[[qToday(),w,'']]});$('#bwIn').value='';toast(`Saved · ${w} kg`);loadHealth(true)}catch(e){toast(errText(e),{err:1})}};
 
+/* ---------- Scratch pad: saved on this device at every keystroke, then copied to Drive ---------- */
+/* text lives in localStorage (one key per pad), photos in IndexedDB, Drive gets one text file per pad with its photos beside it */
+const PD='tn:pad:',SEP='\n\n--- Photos ---\n',DF='https://www.googleapis.com/drive/v3/files',UF='https://www.googleapis.com/upload/drive/v3/files';
+const P={id:null,urls:new Map(),undo:null,t:0,sync:null,again:false};
+let pdb=null;
+function padDB(){return pdb=pdb||new Promise((res,rej)=>{const r=indexedDB.open('tn-pads',1);r.onupgradeneeded=()=>{r.result.createObjectStore('photos');r.result.createObjectStore('shared',{autoIncrement:true})};r.onsuccess=()=>res(r.result);r.onerror=()=>{pdb=null;rej(r.error)}})}
+async function idb(store,mode,f){const d=await padDB();return new Promise((res,rej)=>{const t=d.transaction(store,mode),q=f(t.objectStore(store));t.oncomplete=()=>res(q?.result);t.onerror=t.onabort=()=>rej(t.error)})}
+const phKey=(p,n)=>p+'/'+n,phGet=(p,n)=>idb('photos','readonly',s=>s.get(phKey(p,n))),phPut=(p,n,b)=>idb('photos','readwrite',s=>s.put(b,phKey(p,n))),phDel=(p,n)=>idb('photos','readwrite',s=>s.delete(phKey(p,n)));
+const padGet=id=>{try{return JSON.parse(localStorage.getItem(PD+id))}catch{return null}};
+function padPut(p){try{localStorage.setItem(PD+p.id,JSON.stringify(p));return true}catch{toast('This device is out of storage, so the pad could not be saved. Copy your text somewhere safe.',{err:1});return false}}
+const padAll=()=>Object.keys(localStorage).filter(k=>k.startsWith(PD)).map(k=>padGet(k.slice(PD.length))).filter(Boolean).sort((a,b)=>b.at-a.at);
+const padEmpty=p=>!p.text.trim()&&!p.photos.length;
+const padTitle=p=>(p.text.split('\n').map(s=>s.replace(/\[Photo \d+\]/g,'').trim()).find(Boolean)||p.photos.find(x=>x.cap)?.cap||(p.photos.length?'Photos':'New pad'));
+const padDirty=()=>padAll().filter(p=>p.dirty&&(p.rev||!padEmpty(p))).length+ls.get('paddel',[]).length;
+function padNew(text='',photos=[]){const now=Date.now(),q=qParts(),s=String(new Date().getSeconds()).padStart(2,'0');const p={id:uid(),at:now,code:`${q.year}-${q.month}-${q.day} ${q.hour}${q.minute}${s}`,text,photos,next:photos.length+1,v:1,dirty:true,rev:'',file:'',gone:[]};padPut(p);return p}
+/* change one pad: always from the stored copy, so a sync running meanwhile is never overwritten */
+function padEdit(id,f){const p=padGet(id);if(!p)return null;f(p);delete p.auto;p.v++;p.dirty=true;padPut(p);padSoon();return p}
+function padSoon(ms=3000){clearTimeout(P.t);P.t=setTimeout(syncPads,ms);padStat()}
+function padStat(m){const el=$('#pStat'),p=padGet(P.id);if(!el||!p)return;el.textContent=m||(padEmpty(p)&&!p.rev?'':p.dirty?(P.sync?'Copying to Drive…':!online()?'Saved here · offline':!T.get()?'Saved here · connect to copy to Drive':'Saved here'):'Saved here and in Drive')}
+function padUrl(id,n,b){const k=phKey(id,n);if(P.urls.has(k))return P.urls.get(k);const u=URL.createObjectURL(b);P.urls.set(k,u);return u}
+function padUnUrl(id,n){const k=phKey(id,n),u=P.urls.get(k);if(u){URL.revokeObjectURL(u);P.urls.delete(k)}}
+function padTabs(){$('#pTabs').innerHTML=padAll().map(p=>`<button data-pad="${esc(p.id)}" aria-pressed="${p.id===P.id}">${esc(padTitle(p).slice(0,22))}</button>`).join('')}
+function openPad(id,focus){P.id=id;ls.set('padid',id);const p=padGet(id);$('#pText').value=p.text;padTabs();padPhotos();padStat();$('#pTabs [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});if(focus){const t=$('#pText');t.focus({preventScroll:true});t.setSelectionRange(t.value.length,t.value.length)}}
+function renderPad(focus){let id=P.id||ls.get('padid','');if(!id||!padGet(id))id=padAll()[0]?.id;if(!id){const p=padNew();p.auto=1;padPut(p);id=p.id}openPad(id,focus)}
+async function padPhotos(){const id=P.id,p=padGet(id),box=$('#pPhotos');if(!p)return;
+ box.innerHTML=p.photos.map(x=>`<div class="pcard" data-ph="${x.n}"><button class="pimg" data-pv="${x.n}" aria-label="Open photo ${x.n}"><span>…</span></button><div class="pmeta"><div class="row" style="flex-wrap:nowrap"><button class="chipb" data-pi="${x.n}" title="Add [Photo ${x.n}] to the text">Photo ${x.n}</button><span class="grow"></span><button class="pdel" data-pd="${x.n}" aria-label="Remove photo ${x.n}">×</button></div><input type="text" data-pc="${x.n}" value="${esc(x.cap)}" placeholder="Caption (optional)" aria-label="Caption for photo ${x.n}"></div></div>`).join('');
+ for(const x of p.photos){const b=await phGet(id,x.n).catch(()=>null);if(P.id!==id)return;const el=box.querySelector(`[data-pv="${x.n}"]`);if(!el)continue;if(!b){el.innerHTML='<span>Not on this device yet</span>';continue}const im=new Image();im.alt=x.cap||'Photo '+x.n;im.src=padUrl(id,x.n,b);el.replaceChildren(im)}}
+async function shrink(file){let bm;try{bm=await createImageBitmap(file,{imageOrientation:'from-image'})}catch{throw new Error('This photo type cannot be read here.')}
+ const k=Math.min(1,2200/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(bm.width*k));c.height=Math.max(1,Math.round(bm.height*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0,c.width,c.height);bm.close();
+ return new Promise((r,j)=>c.toBlob(b=>b?r(b):j(new Error('The photo could not be saved.')),'image/jpeg',.86))}
+async function addPhotos(id,files,caps=[]){let ok=0;for(const [i,f] of [...files].entries()){try{const b=await shrink(f),p=padGet(id);if(!p)return ok;const n=p.next;await phPut(id,n,b);padEdit(id,q=>{q.photos.push({n,cap:caps[i]||'',file:''});q.next=n+1});ok++}catch(e){toast(e?.message||'The photo could not be added.',{err:1})}}
+ if(P.id===id){padPhotos();padTabs()}return ok}
+$('#pText').addEventListener('input',e=>{const v=e.target.value,a=padGet(P.id);if(!a){P.id=padNew(v).id;ls.set('padid',P.id);padTabs();return}const t0=padTitle(a),p=padEdit(P.id,q=>{q.text=v});if(padTitle(p)!==t0)padTabs()});
+$('#pTabs').addEventListener('click',e=>{const b=e.target.closest('[data-pad]');if(b)openPad(b.dataset.pad)});
+function newPad(){const e=padAll().find(padEmpty);openPad((e||padNew()).id,true)}
+$('#pNew').onclick=newPad;
+$('#pCam').onclick=()=>$('#pCamIn').click();$('#pGal').onclick=()=>$('#pGalIn').click();
+for(const k of ['#pCamIn','#pGalIn'])$(k).addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)await addPhotos(P.id,fs)});
+$('#pText').addEventListener('paste',e=>{const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();addPhotos(P.id,fs)}});
+$('#pCopy').onclick=()=>{const t=$('#pText').value;if(!t){toast('Nothing to copy');return}navigator.clipboard.writeText(t).then(()=>toast('Text copied'),()=>{$('#pText').select();toast('Select the text and copy it.')})};
+function insertAt(s){const t=$('#pText'),a=t.selectionStart,b=t.selectionEnd,v=t.value,pre=a&&!/\s$/.test(v.slice(0,a))?' ':'';t.setRangeText(pre+s+(/^\s/.test(v.slice(b))?'':' '),a,b,'end');t.dispatchEvent(new Event('input'));t.focus()}
+async function viewPhoto(n){const id=P.id,p=padGet(id),x=p?.photos.find(y=>y.n===n);if(!x){toast(`Photo ${n} was removed`);return}const b=await phGet(id,n);if(!b){toast('This photo is not on this device yet. Connect to load it.');return}
+ sheet(`<div class="pfull"></div><div class="row" style="margin-top:12px"><span class="grow small muted">Photo ${n}${x.cap?' · '+esc(x.cap):''}</span><button class="btn pri" data-close>Close</button></div>`);const im=new Image();im.alt=x.cap||'Photo '+n;im.src=padUrl(id,n,b);$('#sheet .pfull').append(im)}
+$('#pPhotos').addEventListener('click',e=>{const g=k=>e.target.closest(`[data-${k}]`);let b;
+ if(b=g('pv'))viewPhoto(+b.dataset.pv);else if(b=g('pi'))insertAt(`[Photo ${b.dataset.pi}]`);
+ else if(b=g('pd')){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Remove?';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';b.textContent='×'}},3500);return}
+  const n=+b.dataset.pd,id=P.id;padEdit(id,p=>{const x=p.photos.find(y=>y.n===n);if(x?.file)p.gone.push(x.file);p.photos=p.photos.filter(y=>y.n!==n)});phDel(id,n).catch(()=>{});padUnUrl(id,n);padPhotos();padTabs()}});
+$('#pPhotos').addEventListener('input',e=>{const i=e.target.closest('[data-pc]');if(i)padEdit(P.id,p=>{const x=p.photos.find(y=>y.n===+i.dataset.pc);if(x)x.cap=i.value.replace(/\s*\n\s*/g,' ')})});
+/* a tap on [Photo 2] or a link while not typing opens it */
+{let quiet=false;const t=$('#pText');t.addEventListener('pointerdown',e=>{const vv=window.visualViewport,kb=vv&&vv.height<innerHeight*.8;quiet=document.activeElement!==t||(e.pointerType==='touch'&&!kb)});
+ t.addEventListener('click',()=>{if(!quiet||t.selectionStart!==t.selectionEnd)return;const c=t.selectionStart;for(const m of t.value.matchAll(/\[Photo (\d+)\]|https?:\/\/[^\s<>"]+/g)){if(c<=m.index||c>=m.index+m[0].length)continue;if(m[1]){t.blur();viewPhoto(+m[1])}else{const u=m[0].replace(/[).,;:!?'\]]+$/,'');toast(u.length>60?u.slice(0,57)+'…':u,{act:['Open link',()=>window.open(u,'_blank','noopener')]})}return}})}
+/* clear: gone from this device and Drive, with a short Undo for a wrong tap */
+async function wipePad(p){for(const x of p.photos){padUnUrl(p.id,x.n);await phDel(p.id,x.n).catch(()=>{})}}
+function endUndo(){const u=P.undo;if(!u)return;P.undo=null;clearTimeout(u.t);wipePad(u.p);padSoon(100)}
+$('#pClear').onclick=()=>{endUndo();const p=padGet(P.id);if(!p)return;if(padEmpty(p)&&!p.rev){if(padAll().length>1){localStorage.removeItem(PD+p.id);P.id=null;renderPad()}return}
+ ls.set('paddel',[...ls.get('paddel',[]),{id:p.id,at:Date.now()+5500,ph:p.photos.map(x=>x.n)}]);localStorage.removeItem(PD+p.id);P.id=null;renderPad();
+ P.undo={p,t:setTimeout(endUndo,5500)};toast('Pad cleared',{undo:()=>{if(!P.undo||P.undo.p.id!==p.id)return;clearTimeout(P.undo.t);P.undo=null;ls.set('paddel',ls.get('paddel',[]).filter(x=>x.id!==p.id));padPut(p);openPad(p.id)},ms:5000})};
+
+/* ---------- pads in Drive ---------- */
+const dget=(u,o)=>gfetch(u,o||{},GDR);
+async function ddel(id){try{await dget(`${DF}/${id}`,{method:'DELETE',as:'text'})}catch(e){if(e.status!==404)throw e}}
+function dput(meta,blob,id){const B='tn'+uid(),body=new Blob([`--${B}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${B}\r\nContent-Type: ${blob.type}\r\n\r\n`,blob,`\r\n--${B}--`]);
+ return dget(`${UF}${id?'/'+id:''}?uploadType=multipart&fields=id`,{method:id?'PATCH':'POST',body,raw:true,headers:{'Content-Type':'multipart/related; boundary='+B}})}
+async function dlist(q){const out=[];let pt='';do{const s=new URLSearchParams({q,pageSize:'1000',spaces:'drive',fields:'nextPageToken,files(id,name,createdTime,appProperties)'});if(pt)s.set('pageToken',pt);const r=await dget(`${DF}?${s}`);out.push(...(r.files||[]));pt=r.nextPageToken||''}while(pt);return out}
+async function padFolder(acct){const c=ls.get('padfolder',null);if(c?.acct===acct){try{const f=await dget(`${DF}/${c.id}?fields=id,trashed`);if(!f.trashed)return c.id}catch(e){if(e.status!==404)throw e}}
+ const f=(await dlist("mimeType='application/vnd.google-apps.folder' and trashed=false and appProperties has {key='tnpads' and value='1'}")).sort((a,b)=>a.createdTime<b.createdTime?-1:1)[0]||await dget(DF+'?fields=id',{method:'POST',body:JSON.stringify({name:'Scratch pads',mimeType:'application/vnd.google-apps.folder',appProperties:{tnpads:'1'}})});
+ ls.set('padfolder',{id:f.id,acct});return f.id}
+const fname=s=>s.replace(/[\\/:*?"<>|\n\r\t]+/g,' ').trim().slice(0,60);
+const phName=(p,n)=>`${p.code} - Photo ${n}.jpg`;
+const padFile=p=>p.text+(p.photos.length?SEP+p.photos.map(x=>`Photo ${x.n}: ${x.cap}`).join('\n')+`\n(Photo files are named "${p.code} - Photo N.jpg")\n`:'');
+function padParse(s,has){if(!has)return {text:s,caps:{}};const i=s.lastIndexOf(SEP);if(i<0)return {text:s,caps:{}};const caps={};for(const m of s.slice(i+SEP.length).matchAll(/^Photo (\d+): ?(.*)$/gm))caps[m[1]]=m[2];return {text:s.slice(0,i),caps}}
+async function pullPad(id,rf,phs){const ap=rf.appProperties||{},raw=await dget(`${DF}/${rf.id}?alt=media`,{as:'text'}),{text,caps}=padParse(raw,ap.ph==='1'),old=padGet(id),photos=[];
+ for(const f of phs.filter(x=>caps[x.appProperties.n]!==undefined).sort((a,b)=>a.appProperties.n-b.appProperties.n)){const n=+f.appProperties.n,had=old?.photos.find(x=>x.n===n);if(had?.file!==f.id||!(await phGet(id,n))){const b=await dget(`${DF}/${f.id}?alt=media`,{as:'blob'});padUnUrl(id,n);await phPut(id,n,b)}photos.push({n,cap:caps[n],file:f.id})}
+ const now=padGet(id);if(now&&(now.dirty||now.v!==old?.v))return false;/* edited while loading: next round decides */
+ for(const x of old?.photos||[])if(!photos.some(y=>y.n===x.n)){padUnUrl(id,x.n);await phDel(id,x.n)}
+ padPut({id,at:+ap.at||Date.parse(rf.createdTime)||Date.now(),code:ap.code||'',text,photos,next:Math.max(+ap.next||1,...photos.map(x=>x.n+1)),v:(old?.v||0)+1,dirty:false,rev:ap.rev||'',file:rf.id,gone:[],acct:P.acct});
+ if(P.id===id&&S.view==='pad'){const t=$('#pText'),a=t.selectionStart,foc=document.activeElement===t;t.value=text;if(foc)t.setSelectionRange(Math.min(a,text.length),Math.min(a,text.length));padPhotos()}return true}
+async function pushPad(id,folder,phs){let p=padGet(id);if(!p)return;const v=p.v;
+ for(const g of p.gone)await ddel(g);
+ for(const x of p.photos){if(x.file)continue;let f=phs.find(y=>+y.appProperties.n===x.n)?.id;if(!f){const b=await phGet(id,x.n);if(!b)continue;f=(await dput({name:phName(p,x.n),parents:[folder],appProperties:{pad:id,n:String(x.n),kind:'photo'}},new Blob([b],{type:'image/jpeg'}))).id}const c=padGet(id);if(!c)return;const y=c.photos.find(z=>z.n===x.n);if(y)y.file=f;else c.gone.push(f);padPut(c)}
+ p=padGet(id);if(!p)return;const rev=uid(),has=p.photos.length||p.text.includes(SEP),meta={name:`${p.code} - ${fname(padTitle(p))}.txt`,appProperties:{pad:id,kind:'text',rev,at:String(p.at),code:p.code,next:String(p.next),ph:has?'1':'0'}};
+ const body=has&&!p.photos.length?p.text+SEP:padFile(p),sent=p.v,gone=p.gone.slice();if(!p.file)meta.parents=[folder];
+ const r=await dput(meta,new Blob([body],{type:'text/plain;charset=UTF-8'}),p.file);const c=padGet(id);
+ if(!c)return;/* cleared meanwhile: the clear list removes the Drive copy */
+ c.file=r.id;c.rev=rev;c.acct=P.acct;c.gone=c.gone.filter(g=>!gone.includes(g)||v!==sent);c.dirty=c.v!==sent;padPut(c)}
+async function forkPad(id){/* same pad changed here and on another device: this version becomes its own pad */
+ const p=padGet(id),q=padNew(p.text,[]);for(const x of p.photos){const b=await phGet(id,x.n);if(b)await phPut(q.id,x.n,b)}
+ const now=padGet(id);const c=padGet(q.id);Object.assign(c,{text:now.text,at:p.at+1,photos:now.photos.map(x=>({n:x.n,cap:x.cap,file:''})),next:now.next});padPut(c);for(const x of p.photos){padUnUrl(id,x.n);await phDel(id,x.n)}localStorage.removeItem(PD+id);
+ if(P.id===id){P.id=c.id;ls.set('padid',c.id);if(S.view==='pad')padPhotos()}toast('This pad was also changed on another device, so both versions are kept.')}
+async function doSync(){
+ if(!P.acct||P.acctTok!==T.get()){P.acct=(await dget('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)'))?.user?.emailAddress||'';P.acctTok=T.get()}if(!P.acct)return;
+ const mine=padAll().filter(p=>!p.acct||p.acct===P.acct),dels=ls.get('paddel',[]);
+ const folder=await padFolder(P.acct);
+ for(const d of dels.filter(x=>x.at<=Date.now())){for(const f of await dlist(`trashed=false and appProperties has {key='pad' and value='${d.id}'}`))await ddel(f.id);for(const n of d.ph||[])await phDel(d.id,n).catch(()=>{});ls.set('paddel',ls.get('paddel',[]).filter(x=>x.id!==d.id))}
+ const files=await dlist(`'${folder}' in parents and trashed=false`),texts=new Map(),ph=new Map();
+ for(const f of files){const a=f.appProperties||{};if(!a.pad)continue;if(a.kind==='text')texts.set(a.pad,f);else if(a.kind==='photo'){if(!ph.has(a.pad))ph.set(a.pad,[]);ph.get(a.pad).push(f)}}
+ const cleared=()=>new Set(ls.get('paddel',[]).map(x=>x.id));
+ for(const p0 of mine){const p=padGet(p0.id);if(!p)continue;const rf=texts.get(p.id),phs=ph.get(p.id)||[];
+  if(!rf){if(p.file){let there=false;try{const g=await dget(`${DF}/${p.file}?fields=id,trashed`);there=!g.trashed}catch(e){if(e.status!==404)throw e}if(there)continue;
+    if(!p.dirty){if(P.id===p.id&&document.activeElement===$('#pText')&&S.view==='pad')P.id=null;localStorage.removeItem(PD+p.id);await wipePad(p);continue}
+    const c=padGet(p.id);Object.assign(c,{file:'',rev:'',gone:[]});c.photos.forEach(x=>x.file='');padPut(c)}
+   if(!padEmpty(p))await pushPad(p.id,folder,phs);continue}
+  if((rf.appProperties.rev||'')===p.rev||(!p.rev&&!p.file&&false)){if(p.dirty)await pushPad(p.id,folder,phs);continue}
+  if(!p.dirty){await pullPad(p.id,rf,phs);continue}
+  if(!p.rev){const c=padGet(p.id);c.file=rf.id;padPut(c);await pushPad(p.id,folder,phs);continue}/* first upload was cut off before it was noted */
+  await forkPad(p.id);await pullPad(p.id,rf,phs)}
+ for(const [id,rf] of texts)if(!padGet(id)&&!cleared().has(id))await pullPad(id,rf,ph.get(id)||[])}
+function syncPads(){clearTimeout(P.t);if(!online()||!T.get()){padStat();connUI();return Promise.resolve()}if(P.sync){P.again=true;return P.sync}
+ let err=null;P.sync=(navigator.locks?navigator.locks.request('tn-pads',doSync):doSync()).catch(e=>{err=e}).finally(()=>{P.sync=null;P.last=Date.now();connUI();
+  const cur=padGet(P.id);if(cur?.auto&&padEmpty(cur)&&padAll().length>1){localStorage.removeItem(PD+cur.id);P.id=null}/* the blank pad a new device starts with */
+  if(S.view==='pad'){if(!P.id||!padGet(P.id)){P.id=null;renderPad()}else padTabs();padStat(err&&!['offline','signin'].includes(err.code)?'Saved here · Drive copy failed: '+errText(err?.code?err:{message:err?.message,server:GDR}):'')}
+  const wait=ls.get('paddel',[]).map(x=>x.at-Date.now()).filter(x=>x>0);if(P.again){P.again=false;padSoon(500)}else if(!err&&(padAll().some(p=>p.dirty&&(p.rev||!padEmpty(p)))||wait.length))padSoon(Math.max(3000,...wait))});padStat();return P.sync}
+/* ---------- things shared from other apps ---------- */
+async function takeShared(){let all=[];try{const d=await padDB();all=await new Promise((res,rej)=>{const t=d.transaction('shared','readwrite'),s=t.objectStore('shared'),q=s.getAll();q.onsuccess=()=>s.clear();t.oncomplete=()=>res(q.result||[]);t.onerror=()=>rej(t.error)})}catch{return false}
+ for(const h of all){let text=(h.text||'').trim(),title=(h.title||'').trim(),url=(h.url||'').trim();const files=h.files||[],one=files.length===1;if(url&&text.includes(url))url='';if(/\.\w{2,4}$|^(img|image|photo|dsc)[\W_\d]*/i.test(title)&&files.length)title='';if(title&&text.includes(title))title='';
+  let cap='',body='';if(one){const links=[...text.matchAll(/https?:\/\/\S+/g)].map(m=>m[0]);const rest=text.replace(/https?:\/\/\S+/g,' ').replace(/\s+/g,' ').trim();if(rest.length<=300){cap=rest||title;body=[...links,url].filter(Boolean).join('\n')}else body=[text,url].filter(Boolean).join('\n')}else body=[title,text,url].filter(Boolean).join('\n');
+  const p=padNew(body?body+'\n':'');P.id=p.id;ls.set('padid',p.id);padSoon();if(files.length){const n=await addPhotos(p.id,files,one?[cap]:[]);if(!n&&cap)padEdit(p.id,q=>{q.text=cap+'\n'+q.text})}}
+ if(all.length){if(location.hash!=='#pad')location.hash='pad';if(S.view==='pad')renderPad();toast(all.length===1?'Added to a new pad':`${all.length} new pads added`)}return !!all.length}
+window.addEventListener('storage',e=>{if(e.key&&e.key.startsWith(PD)&&S.view==='pad'&&document.activeElement!==$('#pText')&&!$('#pPhotos').contains(document.activeElement))renderPad()});
+window.addEventListener('pagehide',()=>{if(P.undo)endUndo()});
+
 /* ---------- routing ---------- */
-const TITLES={tasks:'Tasks',notes:'Notes',long:'Notes',docs:'Notes',health:'Health'},NAVG={long:'notes',docs:'notes'};
+const TITLES={pad:'Pad',tasks:'Tasks',notes:'Notes',long:'Notes',docs:'Notes',health:'Health'},NAVG={long:'notes',docs:'notes'};
 const NTABS=[['notes','Quick'],['long','Long'],['perm','Permanent'],['about','About me']];
 function renderNTabs(h){const on=k=>k===h||(h==='docs'&&k===S.docTab);$('#nTabs').innerHTML=NTABS.map(([k,l])=>`<button data-go="${k}" aria-pressed="${on(k)}">${l}</button>`).join('');$('#nTabs').classList.toggle('hide',!['notes','long','docs'].includes(h))}
-function route(){let h=(location.hash||'').slice(1);let focus=false;if(h==='note'){h='notes';focus=true}if(h==='shop'){S.tab='shop';h='tasks'}if(h==='perm'||h==='about'){S.docTab=h;h='docs'}if(!TITLES[h])h='tasks';S.view=h;renderNTabs(h);
+function route(){let h=(location.hash||'').slice(1);let focus=false;if(h==='note'){h='notes';focus=true}if(h==='shop'){S.tab='shop';h='tasks'}if(h==='perm'||h==='about'){S.docTab=h;h='docs'}let np=false;if(h==='newpad'){h='pad';np=true}if(!TITLES[h])h='pad';S.view=h;renderNTabs(h);
  $$('.view').forEach(v=>v.classList.toggle('hide',v.id!=='v-'+h));$$('.nav button').forEach(b=>{if(b.dataset.v===(NAVG[h]||h))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
- $('#vtitle').textContent=TITLES[h];srchSync();$('#fab').classList.toggle('hide',h==='docs'||h==='long'||h==='health');
+ $('#vtitle').textContent=TITLES[h];srchSync();$('#fab').classList.toggle('hide',h==='pad'||h==='docs'||h==='long'||h==='health');
  if(h==='notes'){if(!S.notes)loadNotes();else renderNotes();if(focus)setTimeout(()=>{const t=$('#noteText');t.focus();t.setSelectionRange(t.value.length,t.value.length)},80)}
- if(h==='docs')loadDoc(!S.docs[S.docTab]);if(h==='long'&&!S.longFiles)loadLong();if(h==='tasks')renderTasksAll();if(h==='health'){renderHealth();if(!H.loaded)loadHealth()}}
+ if(h==='docs')loadDoc(!S.docs[S.docTab]);if(h==='long'&&!S.longFiles)loadLong();if(h==='tasks')renderTasksAll();if(h==='pad'){np?newPad():renderPad(true);if(Date.now()-(P.last||0)>20e3)syncPads()}if(h==='health'){renderHealth();if(!H.loaded)loadHealth()}}
 $$('.nav button').forEach(b=>b.onclick=()=>{const same=(NAVG[S.view]||S.view)===b.dataset.v;location.hash=b.dataset.v;if(same||Date.now()-S.lastLoad>20e3)setTimeout(()=>refreshView(true),0)});
 window.addEventListener('hashchange',route);
-function refreshView(quiet){loadTasks(quiet);if(editing())return;if(S.view==='notes')loadNotes();if(S.view==='docs')loadDoc(true);if(S.view==='long')S.longId?openLong(S.longId):loadLong();if(S.view==='health')loadHealth(quiet)}
+function refreshView(quiet){loadTasks(quiet);syncPads();if(editing())return;if(S.view==='notes')loadNotes();if(S.view==='docs')loadDoc(true);if(S.view==='long')S.longId?openLong(S.longId):loadLong();if(S.view==='health')loadHealth(quiet)}
 $('#refreshBtn').onclick=()=>T.get()?refreshView():signIn();
 $('#connBtn').onclick=signIn;
-function docUrl(){const v=S.view,d=id=>`https://docs.google.com/document/d/${id}/edit`;
+function docUrl(){if(S.view==='pad'){const f=ls.get('padfolder',null);return f?`https://drive.google.com/drive/folders/${f.id}`:'https://drive.google.com/drive/my-drive'}const v=S.view,d=id=>`https://docs.google.com/document/d/${id}/edit`;
  if(v==='notes')return d(NOTES);if(v==='docs')return d(DOCS[S.docTab][0]);
  if(v==='long')return S.longId&&!$('#longDoc').classList.contains('hide')?d(S.longId):`https://drive.google.com/drive/folders/${LONG}`;
  if(v==='health')return `https://docs.google.com/spreadsheets/d/${HL}/edit`;return `https://docs.google.com/spreadsheets/d/${SHEET}/edit`}
@@ -616,16 +737,16 @@ $('#srchBtn').onclick=()=>{const r=SROW[S.view];if(!r)return;const row=$('#'+r),
 
 /* ---------- refresh loop ---------- */
 const editing=()=>!!document.querySelector('#notesList .ed,.pedit');
-setInterval(()=>{connUI();const vis=document.visibilityState==='visible',age=Date.now()-S.lastLoad;if(vis&&age>60e3&&T.get()){loadTasks(true);if(S.view==='notes'&&!editing())loadNotes()}},30e3);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){connUI();if(T.get()&&Date.now()-S.lastLoad>20e3){loadTasks(true);if(S.view==='notes'&&!editing())loadNotes();if(S.view==='health'&&H.loaded)loadHealth(true)}}});
-window.addEventListener('online',()=>{connUI();loadGis().catch(()=>{});loadTasks(true)});window.addEventListener('offline',connUI);
+setInterval(()=>{connUI();const vis=document.visibilityState==='visible',age=Date.now()-S.lastLoad;if(vis&&age>60e3&&T.get()){loadTasks(true);syncPads();if(S.view==='notes'&&!editing())loadNotes()}},30e3);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){connUI();if(document.visibilityState==='visible')takeShared();if(T.get()&&Date.now()-S.lastLoad>20e3){loadTasks(true);syncPads();if(S.view==='notes'&&!editing())loadNotes();if(S.view==='health'&&H.loaded)loadHealth(true)}}});
+window.addEventListener('online',()=>{connUI();loadGis().catch(()=>{});loadTasks(true);syncPads()});window.addEventListener('offline',connUI);
 
 /* ---------- boot ---------- */
 S.tab=ls.get('tab','open');H.tab=ls.get('htab','today');if(!['today','gym','progress'].includes(H.tab))H.tab='today';if(!TABS.some(([k])=>k===S.tab))S.tab='open';$('#noteText').value=ss.get();$('#noteDate').textContent=lbl(qToday());
 {const c=ls.get('base',null);if(c?.rows){S.base=c.rows;S.syncedAt=c.at;S.loaded=true}overlay();if(qGet().length)S.loaded=true}
-applySettings(ls.get('cfg',null));setSync('ok');connUI();route();
+applySettings(ls.get('cfg',null));setSync('ok');connUI();route();takeShared();navigator.storage?.persist?.().catch(()=>{});
 if(!S.loaded){$('#tList').innerHTML='<div class="empty" style="margin-top:14px">Tap Connect to load your tasks.</div>'}
 if(online())loadGis().catch(()=>{});
-if(T.get())(async()=>{if(!NOTES)await loadSettings();else loadSettings();await loadTasks();if(S.view!=='tasks')route()})();
+if(T.get())(async()=>{if(!NOTES)await loadSettings();else loadSettings();await loadTasks();if(!['tasks','pad'].includes(S.view))route()})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
