@@ -7,3 +7,4 @@ A small installable app for tasks, shopping, notes and habits. It reads and writ
 - Tasks and shopping open offline; changes are kept on the device and sync when you are back online and connected.
 - Notes and health need a connection, and no copy of them is stored on the device.
 - No personal data is in this repository. File links and personal settings are in a private Google Sheet.
+- Google's sign-in lasts about an hour. After that, the next tap on the app renews it.

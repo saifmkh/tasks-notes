@@ -36,25 +36,33 @@ const CLIENT='702261165382-cokj0594hpjcsgegkmam4cpm0kebe8kd.apps.googleuserconte
 const GA='https://www.googleapis.com/auth/',SCOPES=['spreadsheets','documents','drive.readonly','drive.file'].map(s=>GA+s);
 const T={get(){const t=ls.get('tok',null);return t&&t.exp>Date.now()+30e3?t.t:null},set(t,sec){ls.set('tok',{t,exp:Date.now()+sec*1000})},clear(){ls.set('tok',null)}};
 const online=()=>navigator.onLine!==false;
-let gLib=null,signing=false;
+let gLib=null,signing=false,signP=null,signEnd=null,autoAt=0;
 function loadGis(){return gLib=gLib||new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=res;s.onerror=()=>{gLib=null;s.remove();rej({code:'offline'})};document.head.append(s)})}
 async function signIn(){
  if(signing)return;if(!online()){toast('You are offline. Changes to tasks and shopping are kept here and sync later.');return}
- signing=true;const end=()=>{signing=false;connUI()};
+ signing=true;signP=new Promise(res=>signEnd=res);const end=()=>{signing=false;connUI()},done=signEnd;
  try{if(!window.google?.accounts?.oauth2)await loadGis();
   google.accounts.oauth2.initTokenClient({client_id:CLIENT,scope:SCOPES.join(' '),login_hint:ls.get('hint','')||undefined,
-   callback:async r=>{end();if(r.error){toast('Google sign-in: '+(r.error_description||r.error),{err:1});return}
+   callback:async r=>{end();if(r.error){done();toast('Google sign-in: '+(r.error_description||r.error),{err:1});return}
     if(!google.accounts.oauth2.hasGrantedAllScopes(r,...SCOPES))toast('Some access boxes were left unticked, so parts of the app may not work. Connect again and tick them all.',{err:1});
-    T.set(r.access_token,+r.expires_in||3600);connUI();
+    T.set(r.access_token,+r.expires_in||3600);done();connUI();
     if(!ls.get('hint',''))gfetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)',{},GDR).then(a=>ls.set('hint',a?.user?.emailAddress||'')).catch(()=>{});
     await loadSettings();refreshView()},
-   error_callback:e=>{end();if(e?.type!=='popup_closed')toast(e?.type==='popup_failed_to_open'?'The sign-in window was blocked. Tap Connect again.':'Sign-in failed. Try again.',{err:1})}}).requestAccessToken({prompt:''})}
- catch(e){end();toast(errText(e),{err:1})}}
+   error_callback:e=>{end();done();if(e?.type!=='popup_closed')toast(e?.type==='popup_failed_to_open'?'The sign-in window was blocked. Tap Connect again.':'Sign-in failed. Try again.',{err:1})}}).requestAccessToken({prompt:''})}
+ catch(e){end();done();toast(errText(e),{err:1})}}
+/* Google's pass lasts about an hour and only a tap may renew it. So when it has run out, the next tap on the app renews it,
+   except while typing, in an open sheet, or on buttons that need the screen to themselves. At most one try every 5 minutes. */
+const canAuto=()=>!signing&&online()&&!T.get()&&!!ls.get('hint','')&&!!window.google?.accounts?.oauth2&&Date.now()-autoAt>3e5;
+document.addEventListener('click',e=>{if(!e.isTrusted||!canAuto()||!(e.target instanceof Element))return;
+ if(e.target.closest('input,textarea,select,label,a,summary,#pCam,#pGal,#pCopy,#pPhotos,#toast,#connBtn,#refreshBtn')||document.activeElement?.matches('input,textarea,select')||!$('#ov').classList.contains('hide'))return;
+ autoAt=Date.now();signIn()});
+/* a read or save started by the same tap waits for the renewal instead of failing */
+async function getPass(){let t=T.get();if(t)return t;await sleep(0);if(signing)await Promise.race([signP,sleep(6e4)]);return T.get()}
 function connUI(){const n=qGet().length+padDirty(),on=online(),t=T.get(),b=$('#conn'),w=n?`${n} change${n===1?'':'s'} waiting to sync`:'';
  b.classList.toggle('hide',!!t&&on);$('#connBtn').classList.toggle('hide',!on);
- $('#connTxt').textContent=on?(w||'Not connected to Google'):('Offline'+(w?' · '+w:''))}
+ $('#connTxt').textContent=on?(w||(canAuto()?'Tap anywhere to reconnect':'Not connected to Google')):('Offline'+(w?' · '+w:''))}
 async function gfetch(url,opt,server){
- if(!online())throw {code:'offline',server};const t=T.get();if(!t){connUI();throw {code:'signin',server}}
+ if(!online())throw {code:'offline',server};const t=await getPass();if(!t){connUI();throw {code:'signin',server}}
  let r;try{r=await fetch(url,{...opt,headers:{Authorization:'Bearer '+t,...(opt?.body&&!opt.raw?{'Content-Type':'application/json'}:{}),...(opt?.headers||{})}})}catch{throw {code:'offline',server,retryable:true}}
  if(r.ok)return opt?.as?r[opt.as]():r.json();
  let m='';try{m=(await r.json())?.error?.message||''}catch{}
@@ -746,7 +754,7 @@ S.tab=ls.get('tab','open');H.tab=ls.get('htab','today');if(!['today','gym','prog
 {const c=ls.get('base',null);if(c?.rows){S.base=c.rows;S.syncedAt=c.at;S.loaded=true}overlay();if(qGet().length)S.loaded=true}
 applySettings(ls.get('cfg',null));setSync('ok');connUI();route();takeShared();navigator.storage?.persist?.().catch(()=>{});
 if(!S.loaded){$('#tList').innerHTML='<div class="empty" style="margin-top:14px">Tap Connect to load your tasks.</div>'}
-if(online())loadGis().catch(()=>{});
+if(online())loadGis().then(connUI,()=>{});
 if(T.get())(async()=>{if(!NOTES)await loadSettings();else loadSettings();await loadTasks();if(!['tasks','pad'].includes(S.view))route()})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
