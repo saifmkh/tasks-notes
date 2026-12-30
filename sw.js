@@ -1,12 +1,12 @@
 // Keeps the app itself available offline. Google data is never cached here.
 // Other apps on this web address share the cache storage, so only this app's own caches are touched.
-const V = 'tasks-notes-v2';
+const V = 'tasks-notes-v3';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(ks => Promise.all(ks.filter(k => k.startsWith('tasks-notes-') && k !== V).map(k => caches.delete(k))))
   .then(() => self.clients.claim())));
-// Android's Share menu: keep what was shared, then open the app, which puts it in a new pad.
+// Android's Share menu: keep what was shared, then open the app, which asks which pad to put it in.
 function sharedDb() {
   return new Promise((res, rej) => {
     const r = indexedDB.open('tn-pads', 1);

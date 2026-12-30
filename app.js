@@ -681,9 +681,11 @@ async function pushPad(id,folder,phs){let p=padGet(id);if(!p)return;const v=p.v;
  for(const x of p.photos){if(x.file)continue;let f=phs.find(y=>+y.appProperties.n===x.n)?.id;if(!f){const b=await phGet(id,x.n);if(!b)continue;f=(await dput({name:phName(p,x.n),parents:[folder],appProperties:{pad:id,n:String(x.n),kind:'photo'}},new Blob([b],{type:'image/jpeg'}))).id}const c=padGet(id);if(!c)return;const y=c.photos.find(z=>z.n===x.n);if(y)y.file=f;else c.gone.push(f);padPut(c)}
  p=padGet(id);if(!p)return;const rev=uid(),has=p.photos.length||p.text.includes(SEP),meta={name:`${p.code} - ${fname(padTitle(p))}.txt`,appProperties:{pad:id,kind:'text',rev,at:String(p.at),code:p.code,next:String(p.next),ph:has?'1':'0'}};
  const body=has&&!p.photos.length?p.text+SEP:padFile(p),sent=p.v,gone=p.gone.slice();if(!p.file)meta.parents=[folder];
+ {const c=padGet(id);if(!c)return;c.tries=[...(c.tries||[]),rev].slice(-20);padPut(c)}/* noted before sending: if the answer is lost, the next sync knows this upload was ours */
  const r=await dput(meta,new Blob([body],{type:'text/plain;charset=UTF-8'}),p.file);const c=padGet(id);
  if(!c)return;/* cleared meanwhile: the clear list removes the Drive copy */
- c.file=r.id;c.rev=rev;c.acct=P.acct;c.gone=c.gone.filter(g=>!gone.includes(g)||v!==sent);c.dirty=c.v!==sent;padPut(c)}
+ c.file=r.id;c.rev=rev;c.tries=[];c.acct=P.acct;c.gone=c.gone.filter(g=>!gone.includes(g)||v!==sent);c.dirty=c.v!==sent;padPut(c)}
+async function sameAsDrive(p,rf){const ap=rf.appProperties||{},{text,caps}=padParse(await dget(`${DF}/${rf.id}?alt=media`,{as:'text'}),ap.ph==='1');return text===p.text&&Object.keys(caps).length===p.photos.length&&p.photos.every(x=>caps[x.n]===x.cap)}
 async function forkPad(id){/* same pad changed here and on another device: this version becomes its own pad */
  const p=padGet(id),q=padNew(p.text,[]);for(const x of p.photos){const b=await phGet(id,x.n);if(b)await phPut(q.id,x.n,b)}
  const now=padGet(id);const c=padGet(q.id);Object.assign(c,{text:now.text,at:p.at+1,photos:now.photos.map(x=>({n:x.n,cap:x.cap,file:''})),next:now.next});padPut(c);for(const x of p.photos){padUnUrl(id,x.n);await phDel(id,x.n)}localStorage.removeItem(PD+id);
@@ -704,6 +706,7 @@ async function doSync(){
   if((rf.appProperties.rev||'')===p.rev||(!p.rev&&!p.file&&false)){if(p.dirty)await pushPad(p.id,folder,phs);continue}
   if(!p.dirty){await pullPad(p.id,rf,phs);continue}
   if(!p.rev){const c=padGet(p.id);c.file=rf.id;padPut(c);await pushPad(p.id,folder,phs);continue}/* first upload was cut off before it was noted */
+  if(p.tries?.includes(rf.appProperties.rev)||await sameAsDrive(p,rf)){const c=padGet(p.id);if(!c)continue;c.file=rf.id;c.rev=rf.appProperties.rev||'';c.tries=[];padPut(c);await pushPad(p.id,folder,phs);continue}/* our own upload, not another device */
   await forkPad(p.id);await pullPad(p.id,rf,phs)}
  for(const [id,rf] of texts)if(!padGet(id)&&!cleared().has(id))await pullPad(id,rf,ph.get(id)||[])}
 function syncPads(){clearTimeout(P.t);if(!online()||!T.get()){padStat();connUI();return Promise.resolve()}if(P.sync){P.again=true;return P.sync}
@@ -712,11 +715,30 @@ function syncPads(){clearTimeout(P.t);if(!online()||!T.get()){padStat();connUI()
   if(S.view==='pad'){if(!P.id||!padGet(P.id)){P.id=null;renderPad()}else padTabs();padStat(err&&!['offline','signin'].includes(err.code)?'Saved here · Drive copy failed: '+errText(err?.code?err:{message:err?.message,server:GDR}):'')}
   const wait=ls.get('paddel',[]).map(x=>x.at-Date.now()).filter(x=>x>0);if(P.again){P.again=false;padSoon(500)}else if(!err&&(padAll().some(p=>p.dirty&&(p.rev||!padEmpty(p)))||wait.length))padSoon(Math.max(3000,...wait))});padStat();return P.sync}
 /* ---------- things shared from other apps ---------- */
-async function takeShared(){let all=[];try{const d=await padDB();all=await new Promise((res,rej)=>{const t=d.transaction('shared','readwrite'),s=t.objectStore('shared'),q=s.getAll();q.onsuccess=()=>s.clear();t.oncomplete=()=>res(q.result||[]);t.onerror=()=>rej(t.error)})}catch{return false}
- for(const h of all){let text=(h.text||'').trim(),title=(h.title||'').trim(),url=(h.url||'').trim();const files=h.files||[],one=files.length===1;if(url&&text.includes(url))url='';if(/\.\w{2,4}$|^(img|image|photo|dsc)[\W_\d]*/i.test(title)&&files.length)title='';if(title&&text.includes(title))title='';
+/* what was shared stays in the store until a pad is chosen, so closing the app never loses it */
+let shBusy=false;
+async function takeShared(){if(shBusy)return;const open=!$('#ov').classList.contains('hide');if(open&&!$('#shNew'))return;
+ let keys,all;try{keys=await idb('shared','readonly',s=>s.getAllKeys());all=await idb('shared','readonly',s=>s.getAll())}catch{return}
+ if(!all.length||shBusy)return;
+ const pads=padAll().filter(p=>!padEmpty(p));if(!pads.length)return putShared(keys,all,null);
+ const n=all.reduce((a,h)=>a+(h.files||[]).length,0),what=n?(n===1?'photo':`${n} photos`):'text';
+ const last=p=>{const l=p.text.split('\n').map(x=>x.trim()).filter(Boolean);return l.length>1?'… '+l.at(-1).slice(0,60):''};
+ const when=p=>new Date(p.at).toLocaleString('en-GB',{timeZone:'Asia/Qatar',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+ document.activeElement?.blur?.();
+ sheet(`<h2>Add the ${what} to…</h2><div class="shl"><button class="btn pri" id="shNew">New pad</button>${pads.map(p=>`<button class="btn shp" data-sh="${esc(p.id)}"><b>${esc(padTitle(p).slice(0,50))}</b><span class="small muted">${esc([when(p),p.photos.length?`${p.photos.length} photo${p.photos.length>1?'s':''}`:'',last(p)].filter(Boolean).join(' · '))}</span></button>`).join('')}<button class="btn" id="shNo">Don't save it</button></div>`);
+ $('#shNew').onclick=()=>{closeSheet();putShared(keys,all,null)};
+ $$('#sheet [data-sh]').forEach(b=>b.onclick=()=>{closeSheet();putShared(keys,all,b.dataset.sh)});
+ $('#shNo').onclick=async()=>{closeSheet();await dropShared(keys).catch(()=>{});toast('Not saved')}}
+const dropShared=keys=>idb('shared','readwrite',s=>{keys.forEach(k=>s.delete(k))});
+async function putShared(keys,all,to){if(shBusy)return;shBusy=true;try{
+ let id=to&&padGet(to)?to:null;const old=!!id;if(!id)id=(padAll().find(padEmpty)||padNew()).id;P.id=id;ls.set('padid',id);
+ for(const [i,h] of all.entries()){let text=(h.text||'').trim(),title=(h.title||'').trim(),url=(h.url||'').trim();const files=h.files||[],one=files.length===1;if(url&&text.includes(url))url='';if(/\.\w{2,4}$|^(img|image|photo|dsc)[\W_\d]*/i.test(title)&&files.length)title='';if(title&&text.includes(title))title='';
   let cap='',body='';if(one){const links=[...text.matchAll(/https?:\/\/\S+/g)].map(m=>m[0]);const rest=text.replace(/https?:\/\/\S+/g,' ').replace(/\s+/g,' ').trim();if(rest.length<=300){cap=rest||title;body=[...links,url].filter(Boolean).join('\n')}else body=[text,url].filter(Boolean).join('\n')}else body=[title,text,url].filter(Boolean).join('\n');
-  const p=padNew(body?body+'\n':'');P.id=p.id;ls.set('padid',p.id);padSoon();if(files.length){const n=await addPhotos(p.id,files,one?[cap]:[]);if(!n&&cap)padEdit(p.id,q=>{q.text=cap+'\n'+q.text})}}
- if(all.length){if(location.hash!=='#pad')location.hash='pad';if(S.view==='pad')renderPad();toast(all.length===1?'Added to a new pad':`${all.length} new pads added`)}return !!all.length}
+  const add=t=>padEdit(id,q=>{const a=q.text.replace(/\s+$/,'');q.text=(a?a+'\n\n':'')+t+'\n'});
+  if(body)add(body);await dropShared([keys[i]]);
+  if(files.length){const n=await addPhotos(id,files,one?[cap]:[]);if(!n&&cap)add(cap)}}
+ if(location.hash!=='#pad')location.hash='pad';if(S.view==='pad')renderPad();toast(old?`Added to "${padTitle(padGet(id)).slice(0,30)}"`:'Added to a new pad')
+ }catch(e){toast('The shared item could not be added: '+(e?.message||'unknown error'),{err:1})}finally{shBusy=false}}
 window.addEventListener('storage',e=>{if(e.key&&e.key.startsWith(PD)&&S.view==='pad'&&document.activeElement!==$('#pText')&&!$('#pPhotos').contains(document.activeElement))renderPad()});
 window.addEventListener('pagehide',()=>{if(P.undo)endUndo()});
 
