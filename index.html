@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-v="7">
+<html lang="en" data-v="8">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -139,7 +139,7 @@ label.f{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
 .pfull{overflow:auto;max-height:60vh;border-radius:12px;background:#fff}.pfull img{display:block;max-width:100%;margin:auto}.pfull{overscroll-behavior:contain;touch-action:pan-x pan-y}
 </style>
 <div class="hide" id="pqRow" style="margin-bottom:10px"><input type="search" id="pq" placeholder="Search all pads" aria-label="Search all pads"></div><div id="pRes" class="shl"></div>
-<div class="tabrow"><div class="tabs" id="pTabs" aria-label="Pads"></div><button class="ib" id="pNew" aria-label="New pad" title="New pad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
+<div class="tabrow"><div class="tabs" id="pTabs" aria-label="Pads"></div><button class="ib" data-m="pad" data-mv="" aria-label="More options for this pad" title="More options" style="font-size:20px;font-weight:700">⋮</button><button class="ib" id="pNew" aria-label="New pad" title="New pad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
 <div class="pbar"><span class="small muted" id="pStat" role="status"></span>
 <button class="ib" id="pCam" aria-label="Take a photo" title="Take a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
 <button class="ib" id="pGal" aria-label="Add photos" title="Add photos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3 2.5 4-4 4.5 4"/></svg></button>
@@ -167,10 +167,10 @@ label.f{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
 .tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tabrow{display:flex;gap:8px;align-items:center}
 .slist{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.si{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;border-top:1px solid var(--line)}
+.si{display:grid;grid-template-columns:44px minmax(0,1fr) auto;padding-right:4px;align-items:center;border-top:1px solid var(--line)}
 .si:first-child{border-top:0}
 .si .tb{padding:9px 12px 9px 0;gap:0;min-height:44px;align-content:center}
-.si.got{grid-template-columns:minmax(0,1fr) auto;padding-right:10px}
+.si.got{grid-template-columns:minmax(0,1fr) auto auto}
 .si.got .tb{padding-left:14px}
 .si.got .tt{font-weight:500;color:var(--muted)}
 .sfold{margin-top:16px}
@@ -188,7 +188,7 @@ label.f{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
 .more{margin:12px auto 0;display:flex}
 .grp{margin:16px 0 6px;font-size:13px;font-weight:700;color:var(--muted);display:flex;gap:8px}
 .list{display:grid;gap:6px}
-.t{display:grid;grid-template-columns:44px 1fr;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 10px 8px 0}
+.t{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 4px 8px 0}
 .t.done{opacity:.6}
 .t.done .tt{text-decoration:line-through}
 .chk{width:44px;height:44px;border:0;background:none;display:grid;place-items:center;padding:0}
@@ -289,12 +289,12 @@ label.f{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
 
 <!-- LONG NOTES -->
 <section id="v-long" class="view hide">
-<div class="row hide" id="lqRow" style="margin-bottom:10px"><input type="search" id="lq" placeholder="Search long notes" style="flex:1"></div>
-<div class="row" style="margin-bottom:10px;justify-content:flex-end"><button class="btn sm pri" id="newLong">+ New long note</button></div>
+<div class="row" id="longTop" style="flex-wrap:nowrap"><input type="search" id="lq" placeholder="Search long notes" aria-label="Search long notes" style="flex:1;min-width:0"><button class="btn pri" id="newLong" aria-label="New long note">+ New</button></div>
 <div id="longList" class="list"></div>
 <div id="longDoc" class="hide">
- <div class="row" style="margin:6px 0 10px"><button class="btn sm" id="longBack">‹ All long notes</button></div>
+ <div class="row" style="margin:6px 0 10px"><button class="btn sm" id="longBack">‹ All long notes</button><span class="grow"></span><button class="btn sm hide" id="longEdit">Edit</button><span id="longMenu"></span></div>
  <h2 id="longTitle" style="margin-top:0"></h2>
+ <p id="longHint" class="small muted hide" style="margin:0 0 8px">Tap a line to change it.</p>
  <div id="longBody" class="doc"></div>
 </div>
 </section>
@@ -402,6 +402,12 @@ button.set:hover{border-color:var(--brand2)}
 .sheet{background:var(--bg);width:min(720px,100%);max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px max(4vw,16px) calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(80,20,5,.2)}
 @media(min-width:760px){.overlay{align-items:center}.sheet{border-radius:22px}}
 .sheet h2{margin:0 0 12px}
+.mb{border:0;background:none;width:38px;min-height:44px;padding:0;font-size:22px;font-weight:700;line-height:1;color:var(--muted);border-radius:10px;flex:none}
+.menu{display:grid;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}.menu button{border:0;background:none;text-align:left;font-size:16px;font-weight:600;padding:13px 16px;min-height:50px}.menu button+button{border-top:1px solid var(--line)}.menu .del{color:var(--p1)}
+.sheet .mt{font-size:17px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+.lrow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 4px 4px 0}.lrow .tb{padding:9px 6px 9px 14px;gap:2px}
+.nb{display:flex;align-items:center;margin-right:-8px}
+@media(pointer:coarse){.t,.si,.note>div:not(.ed),.lrow,#pTabs button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}}
 .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .fgrid .full{grid-column:1/-1}
 @media(max-width:520px){.fgrid{grid-template-columns:1fr}}
@@ -420,6 +426,6 @@ button.set:hover{border-color:var(--brand2)}
 <div id="ov" class="overlay hide"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div id="toast" class="toast hide" role="status"></div>
 
-<script src="app.js?v=7" defer></script>
+<script src="app.js?v=8" defer></script>
 </body>
 </html>

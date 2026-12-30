@@ -1,6 +1,6 @@
 /* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
    If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
-const APPV='7';
+const APPV='8';
 if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
  if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
@@ -10,13 +10,13 @@ const GS='Google Sheets',GD='Google Docs',GDR='Google Drive';
 const STATUSES=['To do','In progress','Waiting on someone','Done'],PRIS=['P1','P2','P3','P4'],AREAS=['Clinical','Research','Education','Admin','Personal','Family'],LABELS=['Work','Personal'],SOURCES=['Manual','Voice','WhatsApp','Outlook'];
 const PCOL={P1:'var(--p1)',P2:'var(--p2)',P3:'var(--p3)',P4:'var(--p4)'};
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],WDL=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const S={tasks:[],base:[],ver:0,loaded:false,lastLoad:0,view:'tasks',tab:'open',notes:null,docs:{},docTab:'perm',longFiles:null,longId:null,dupDone:{}};
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem('tn:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('tn:'+k,JSON.stringify(v))}catch{}}};
 
-/* an unsaved note is kept only until the app closes, never stored on the device */
 /* the unsaved quick note, kept on the device until it is saved */
 const ss={get(){try{return localStorage.getItem('tn:draft')||sessionStorage.getItem('tn:draft')||''}catch{return ''}},set(v){try{sessionStorage.removeItem('tn:draft');v?localStorage.setItem('tn:draft',v):localStorage.removeItem('tn:draft')}catch{}}};
 
@@ -86,7 +86,7 @@ const API={
  batch_values:i=>gfetch(`${SH}${i.spreadsheetId}/values:batchUpdate`,{method:'POST',body:J({valueInputOption:'USER_ENTERED',data:i.data})},GS),
  read_doc:i=>gfetch(`https://docs.googleapis.com/v1/documents/${i.documentId}?includeTabsContent=true`,{},GD),
  update_doc:i=>gfetch(`https://docs.googleapis.com/v1/documents/${i.documentId}:batchUpdate`,{method:'POST',body:J({requests:i.requests})},GD),
- async search_files(i){const p=new URLSearchParams({q:i.query,pageSize:String(i.pageSize||100),fields:'files(id,name,mimeType,modifiedTime)'});if(i.orderBy)p.set('orderBy',i.orderBy);const r=await gfetch(`${DV}?${p}`,{},GDR);return {files:(r.files||[]).map(f=>({...f,title:f.name}))}},
+ async search_files(i){const p=new URLSearchParams({q:i.query,pageSize:String(i.pageSize||100),fields:'files(id,name,mimeType,modifiedTime,isAppAuthorized)'});if(i.orderBy)p.set('orderBy',i.orderBy);const r=await gfetch(`${DV}?${p}`,{},GDR);return {files:(r.files||[]).map(f=>({...f,title:f.name}))}},
  async read_file_content(i){return {fileContent:await gfetch(`${DV}/${i.fileId}/export?mimeType=text%2Fplain`,{as:'text'},GDR)}},
  async download_file_content(i){return b64(await gfetch(`${DV}/${i.fileId}/export?mimeType=${enc(i.exportMimeType)}`,{as:'arrayBuffer'},GDR))},
  async create_file(i){const go=parents=>{const B='tn'+uid(),body=`--${B}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${J({name:i.title,mimeType:GDOCM,...(parents?{parents}:{})})}\r\n--${B}\r\nContent-Type: ${i.contentMimeType}; charset=UTF-8\r\n\r\n${i.textContent}\r\n--${B}--`;
@@ -171,7 +171,7 @@ function findDup(n){const a=norm(n.task),aw=new Set(a.split(' ').filter(w=>w.len
 
 /* ---------- task row UI ---------- */
 function chipDue(t){const d=dD(t);if(!d)return '';const td=qToday();const cls=d<td?'late':d===td?'today':'due';const time=realStart(t);const txt=d===td?`Today${time?' '+time:''}`:d===addDays(td,1)?`Tomorrow${time?' '+time:''}`:`${dayLbl(d)}${time?' '+time:''}`;return `<span class="chip ${cls}">${esc(txt)}</span>`}
-function taskHTML(t){return `<div class="t${isOpen(t)?'':' done'}" style="--pc:${PCOL[t.priority]||'var(--p4)'}"><button class="chk" data-chk="${t.row}" aria-label="${isOpen(t)?'Complete':'Reopen'}"><span></span></button><button class="tb" data-edit="${t.row}"><span class="tt">${esc(t.task)}</span><span class="chips">${chipDue(t)}${t.priority&&t.priority!=='P4'?`<span class="chip pr ${esc(t.priority)}">${esc(t.priority)}</span>`:''}${t.status&&t.status!=='To do'&&t.status!=='Done'?`<span class="chip">${esc(t.status)}</span>`:''}${t.area?`<span class="chip">${esc(t.area)}</span>`:''}${t.repeat?`<span class="chip" title="${esc(t.repeat)}">↻ repeats</span>`:''}${t.details?'<span class="chip">notes</span>':''}${!isOpen(t)&&t.completed?`<span class="chip">done ${esc(t.completed.slice(0,10))}</span>`:''}</span></button></div>`}
+function taskHTML(t){return `<div class="t${isOpen(t)?'':' done'}" style="--pc:${PCOL[t.priority]||'var(--p4)'}"><button class="chk" data-chk="${t.row}" aria-label="${isOpen(t)?'Complete':'Reopen'}"><span></span></button><button class="tb" data-edit="${t.row}"><span class="tt">${esc(t.task)}</span><span class="chips">${chipDue(t)}${t.priority&&t.priority!=='P4'?`<span class="chip pr ${esc(t.priority)}">${esc(t.priority)}</span>`:''}${t.status&&t.status!=='To do'&&t.status!=='Done'?`<span class="chip">${esc(t.status)}</span>`:''}${t.area?`<span class="chip">${esc(t.area)}</span>`:''}${t.repeat?`<span class="chip" title="${esc(t.repeat)}">↻ repeats</span>`:''}${t.details?'<span class="chip">notes</span>':''}${!isOpen(t)&&t.completed?`<span class="chip">done ${esc(t.completed.slice(0,10))}</span>`:''}</span></button>${MB('task',t.row)}</div>`}
 const byDue=(a,b)=>{const da=dD(a)||'9999',db=dD(b)||'9999';if(da!==db)return da<db?-1:1;const ta=dT(a)||'99:99',tb=dT(b)||'99:99';if(ta!==tb)return ta<tb?-1:1;return (a.priority||'P4').localeCompare(b.priority||'P4')};
 document.addEventListener('click',e=>{const c=e.target.closest('[data-chk]');if(c){const t=S.tasks.find(x=>x.row==c.dataset.chk);if(t)isOpen(t)?complete(t):reopen(t);return}
  const ed=e.target.closest('[data-edit]');if(ed){const t=S.tasks.find(x=>x.row==ed.dataset.edit);if(t)openEditor(t);return}
@@ -208,8 +208,8 @@ function shopRecent(){const td=qToday(),cut=addDays(td,-21),openK=shopOpenKeys()
 function renderShop(){const box=$('#tList');if(!S.loaded){box.innerHTML='<div class="empty">Loading…</div>';return}
  const at=t=>normDate(t.created),open=S.tasks.filter(t=>isShop(t)&&isOpen(t)).sort((a,b)=>at(b).localeCompare(at(a))||a.row-b.row),recent=shopRecent();
  const was=$('#shopIn'),pos=was&&document.activeElement===was?was.selectionStart:-1;
- const item=t=>`<div class="si"><button class="chk" data-chk="${t.row}" aria-label="Bought ${esc(t.task)}"><span></span></button><button class="tb" data-edit="${t.row}"><span class="tt">${esc(t.task)}</span>${t.details?`<span class="small muted">${esc(t.details)}</span>`:''}</button></div>`;
- const rec=t=>{const c=(t.completed||'').length>=10?dm(t.completed.slice(0,10)):'';return `<div class="si got"><button class="tb" data-edit="${t.row}"><span class="tt">${esc(t.task)}</span>${c?`<span class="small muted">${esc(c)}</span>`:''}</button><button class="btn sm" data-again="${t.row}">Buy again</button></div>`};
+ const item=t=>`<div class="si"><button class="chk" data-chk="${t.row}" aria-label="Bought ${esc(t.task)}"><span></span></button><button class="tb" data-edit="${t.row}"><span class="tt">${esc(t.task)}</span>${t.details?`<span class="small muted">${esc(t.details)}</span>`:''}</button>${MB('task',t.row)}</div>`;
+ const rec=t=>{const c=(t.completed||'').length>=10?dm(t.completed.slice(0,10)):'';return `<div class="si got"><button class="tb" data-edit="${t.row}"><span class="tt">${esc(t.task)}</span>${c?`<span class="small muted">${esc(c)}</span>`:''}</button><button class="btn sm" data-again="${t.row}">Buy again</button>${MB('task',t.row)}</div>`};
  box.innerHTML=`<div class="row" style="margin-top:12px;flex-wrap:nowrap;align-items:stretch"><textarea id="shopIn" rows="1" style="flex:1;min-height:44px" placeholder="Add items: milk, eggs 30">${esc(S.shopDraft||'')}</textarea><button class="btn pri" id="shopAdd">Add</button></div>
  <div class="grp">To buy<span class="muted">${open.length}</span></div>${open.length?`<div class="slist">${open.map(item).join('')}</div>`:'<div class="empty">Nothing to buy.</div>'}
  ${recent.length?`<details class="sfold" id="shopFold"${S.shopFold?' open':''}><summary>Bought recently (${recent.length})</summary><div class="slist">${recent.map(rec).join('')}</div></details>`:''}`;
@@ -281,6 +281,41 @@ function openEditor(t,pre){const isNew=!t;t=t||{row:null,task:'',status:'To do',
   $('#eDupl').onclick=()=>{const n=read();closeSheet();openEditor(null);setTimeout(()=>{$('#eTask').value=n.task;$('#ePri').value=n.priority;$('#eArea').value=n.area;$('#eLab').value=n.labels;$('#eProj').value=n.project;$('#eDet').value=n.details},0)}}
  if(isNew)setTimeout(()=>$('#eTask').focus(),50)}
 function sheet(html){$('#sheet').innerHTML=html;$('#ov').classList.remove('hide');$$('#sheet [data-close]').forEach(b=>b.onclick=closeSheet)}
+/* the menu of one item, opened by its ⋮ button or by press and hold (right-click on a computer). Items: [label, action, 'del' to ask twice] */
+const MB=(k,v)=>`<button class="mb" data-m="${k}" data-mv="${esc(v)}" aria-label="More options">⋮</button>`;
+function menu(title,items,note=''){sheet(`<h2 class="mt">${esc(title)}</h2><div class="menu">${items.map(([l,,d],i)=>`<button data-mi="${i}"${d?' class="del"':''}>${esc(l)}</button>`).join('')}</div>${note?`<p class="small muted">${esc(note)}</p>`:''}<div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn" data-close>Close</button></div>`);
+ $$('#sheet [data-mi]').forEach(b=>b.onclick=()=>{const [,f,d]=items[+b.dataset.mi];if(d&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to '+b.textContent.toLowerCase();return}closeSheet();f()})}
+const copyText=(t,done='Copied')=>{if(!t){toast('Nothing to copy');return}navigator.clipboard.writeText(t).then(()=>toast(done),()=>toast('Tap Copy to finish',{act:['Copy',()=>navigator.clipboard.writeText(t).then(()=>toast(done),()=>toast('Copying did not work here.',{err:1}))]}))};
+const MENUS={
+ task(row){const t=S.tasks.find(x=>x.row==row);if(!t)return;const shop=isShop(t),tm=addDays(qToday(),1),it=[];
+  if(isOpen(t)){it.push([shop?'Bought':'Done',()=>complete(t)]);
+   if(!shop&&dD(t)!==tm)it.push(['Move to tomorrow',()=>{const due=tm+(dT(t)?' '+dT(t):'');try{commit([editOp(t,{D:due})]);toast(`Moved to tomorrow · ${t.task}`,{undo:()=>commit([editOp(t,{D:t.due})])})}catch(e){toast(errText(e),{err:1})}}])}
+  else it.push(shop?['Buy again',()=>shopAgain([t])]:['Reopen',()=>reopen(t)]);
+  it.push(['Edit',()=>openEditor(t)]);menu(t.task,it)},
+ note(i){const p=S.notes?.paras[+i];if(!p)return;const txt=showT(p.text).trim(),[first,...rest]=txt.split(NL).map(x=>x.trim()).filter(Boolean);
+  menu(first||'Note',[['Edit',()=>{const k=S.notes.paras.map((x,j)=>[x,j]).filter(([x])=>x.text===p.text).sort(([x],[y])=>Math.abs(x.start-p.start)-Math.abs(y.start-p.start))[0]?.[1];$(`#notesList [data-ne="${k}"]`)?.click()}],
+   ['Copy',()=>copyText(txt)],['Make a task',()=>openEditor(null,{task:first||'',details:rest.join(NL)})],
+   ['Delete',async()=>{try{await delPara(NOTES,p);toast('Note deleted')}catch(e){toast(errText(e),{err:1})}loadNotes()},'del']])},
+ long(id){const f=(S.longFiles||[]).find(x=>x.id===id),own=!!f?.isAppAuthorized,it=[];if(own)it.push(['Rename',()=>renameLong(f)]);
+  it.push(['Copy text',async()=>{try{copyText(String((await call(GDR,'read_file_content',{fileId:id}))?.fileContent||'').replace(/^\uFEFF/,'').replace(/\r\n/g,NL).trim())}catch(e){toast(errText(e),{err:1})}}],['Open in Google Docs',()=>window.open(gdoc(id),'_blank','noopener')]);
+  if(own)it.push(['Delete',()=>binLong(f),'del']);
+  menu(f?.title||$('#longTitle').textContent||'Long note',it,own?'':"This note wasn't made in this app, so rename or delete it in Google Docs.")},
+ pad(id){const p=padGet(id);if(!p)return;if(P.id!==id)openPad(id);const it=[];
+  if(!padEmpty(p)){it.push(['Copy',()=>$('#pCopy').onclick()]);if(navigator.share)it.push(['Share',()=>$('#pShare').onclick()]);
+   if(padText(p))it.push(['Save as quick note',()=>{toNoteBox(padText(p));toast(p.photos.length?'Text only: photos stay in the pad. Check it, then tap Save note':'Check it, then tap Save note')}])}
+  it.push(['Clear',()=>$('#pClear').onclick()]);menu(padTitle(p).slice(0,60),it)}};
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-m]');if(b)MENUS[b.dataset.m](b.dataset.mv||P.id)});
+/* press and hold: the item's own ⋮ button says which menu; the tap that ends the hold does nothing.
+   Timed here because browsers differ in what they report for a long press */
+const holdEl=t=>{const el=t instanceof Element&&!t.closest('input,textarea,.mb')&&t.closest('.t,.si,.note,.lrow,#pTabs [data-pad]');return el&&(el.dataset.pad||el.querySelector('[data-m]'))?el:null};
+const holdMenu=el=>{getSelection()?.removeAllRanges();const b=el.querySelector('[data-m]');b?MENUS[b.dataset.m](b.dataset.mv):MENUS.pad(el.dataset.pad)};
+let held=false,hold=null;const holdOff=()=>{clearTimeout(hold?.t);hold=null};
+document.addEventListener('pointerdown',e=>{holdOff();held=false;if(e.pointerType==='mouse'||!e.isPrimary)return;const el=holdEl(e.target);if(!el)return;
+ hold={x:e.clientX,y:e.clientY,t:setTimeout(()=>{hold=null;if(!el.isConnected||!$('#ov').classList.contains('hide'))return;held=true;holdMenu(el)},500)}},true);
+document.addEventListener('pointermove',e=>{if(hold&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>10)holdOff()},true);
+for(const n of ['pointerup','pointercancel','scroll'])document.addEventListener(n,holdOff,true);
+document.addEventListener('contextmenu',e=>{if(held){e.preventDefault();return}const el=holdEl(e.target);if(!el)return;e.preventDefault();if(!hold)holdMenu(el)});
+document.addEventListener('click',e=>{if(held){held=false;e.preventDefault();e.stopPropagation()}},true);
 function closeSheet(){$('#ov').classList.add('hide');$('#sheet').innerHTML=''}
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').classList.contains('hide'))closeSheet()});
@@ -399,10 +434,10 @@ function renderDocInto(box,id,doc,q,reload,opt={}){const qq=(q||'').toLowerCase(
    html+=`<div class="dtw"><table class="dt">${trs}</table></div>`;i=j;continue}
   if(qq&&!(p.text+' '+(p.pics||[]).map(x=>x.alt).join(' ')).toLowerCase().includes(qq))continue;
   if(nPics(p)){html+=(p.text.trim()?`<div class="para ${pcls(p)} lock">${esc(showT(p.text))}</div>`:'')+picHTML(p,id);continue}
-  const lock=doc.ro||(opt.docs&&H(p));
-  html+=p.text?`<div class="para ${pcls(p)}${lock?' lock':''}"${lock?'':` data-p="${i}"`}>${esc(showT(p.text))}</div>`:(qq?'':`<div class="para empty"${lock?'':` data-p="${i}"`}></div>`)}
+  const lock=doc.ro||opt.read||(opt.docs&&H(p)),meta=opt.read&&i===fi&&!H(p)&&!p.bullet&&p.text.includes(' · ');
+  html+=p.text?`<div class="para ${pcls(p)}${lock?' lock':''}${meta?' small muted':''}"${lock?'':` data-p="${i}"`}>${esc(showT(p.text))}</div>`:(qq?'':`<div class="para empty"${lock?'':` data-p="${i}"`}></div>`)}
  box.innerHTML=(doc.ro?'<p class="small muted">Read-only here: this note is too large to edit in the app. Use the Google icon at the top to edit it.</p>':'')+(html||'<div class="empty">Nothing matches.</div>');fillPics(box,id,doc);
- box.onclick=e=>{if(doc.ro||e.target.closest('[data-pic]'))return;const el=e.target.closest('[data-p]');if(!el||box.querySelector('.pedit'))return;const p=P[+el.dataset.p];if(opt.docs&&H(p))return;if(nPics(p)){toast(errText({code:'has_pic'}));return}
+ box.onclick=e=>{if(doc.ro||opt.read||e.target.closest('[data-pic]'))return;const el=e.target.closest('[data-p]');if(!el||box.querySelector('.pedit'))return;const p=P[+el.dataset.p];if(opt.docs&&H(p))return;if(nPics(p)){toast(errText({code:'has_pic'}));return}
   const host=el.closest('.trow')||el,cur=showT(p.text);
   const ed=document.createElement('div');ed.className='pedit';ed.innerHTML=`<textarea rows="${Math.min(10,Math.max(2,Math.ceil(cur.length/60)+(cur.split(NL).length-1)))}">${esc(cur)}</textarea>${p.tb?'':'<textarea rows="2" placeholder="New line to add below (optional)" class="addb"></textarea>'}<div class="row">${p.tb?'':'<button class="btn sm" data-a="del">Delete line</button>'}<span class="grow"></span><button class="btn sm" data-a="x">Close</button><button class="btn sm pri" data-a="ok">Save</button></div>`;
   const tw=el.closest('.dtw');if(tw)tw.after(ed);else host.replaceWith(ed);ed.querySelector('textarea').focus();
@@ -416,7 +451,7 @@ function renderDocInto(box,id,doc,q,reload,opt={}){const qq=(q||'').toLowerCase(
 async function loadNotes(){const box=$('#notesList');
  try{S.notes=await readDoc(NOTES);renderNotes()}catch(e){box.innerHTML=`<div class="empty">${esc(errText(e))}</div>`}}
 function renderNotes(){const d=S.notes;if(!d)return;$('#noteDate').textContent=lbl(qToday());const q=($('#nq').value||'').toLowerCase();let html='',cur=null,items=[];
- const flush=()=>{const vis=items.filter(({p})=>!q||p.text.toLowerCase().includes(q)||(cur&&cur.text.toLowerCase().includes(q)));if(cur&&vis.length)html+=vis.map(({p,i})=>`<div class="note" data-n="${i}"><div><p>${esc(showT(p.text))}</p><div class="ndate">${esc(cur.text)}</div></div><button class="btn sm" data-ne="${i}">Edit</button></div>`).join('')};
+ const flush=()=>{const vis=items.filter(({p})=>!q||p.text.toLowerCase().includes(q)||(cur&&cur.text.toLowerCase().includes(q)));if(cur&&vis.length)html+=vis.map(({p,i})=>`<div class="note" data-n="${i}"><div><p>${esc(showT(p.text))}</p><div class="ndate">${esc(cur.text)}</div></div><div class="nb"><button class="btn sm" data-ne="${i}">Edit</button>${MB('note',i)}</div></div>`).join('')};
  d.paras.forEach((p,i)=>{if(/HEADING/.test(p.style)){flush();cur=p;items=[]}else if(cur&&p.text.trim())items.push({p,i})});flush();
  $('#notesList').innerHTML=html||'<div class="empty">No notes yet.</div>'}
 $('#notesList').addEventListener('click',e=>{const b=e.target.closest('[data-ne]');if(!b)return;const i=+b.dataset.ne,p=S.notes.paras[i],el=b.closest('.note');
@@ -452,20 +487,30 @@ $('#dTabs').addEventListener('click',e=>{const b=e.target.closest('[data-dt]');i
 $('#dq').addEventListener('input',()=>loadDoc(false));
 
 /* ---------- Long notes ---------- */
-async function loadLong(){const box=$('#longList');const q=$('#lq').value.trim().replace(/'/g,"\\'");box.innerHTML='<div class="empty">Loading…</div>';
+async function loadLong(){const box=$('#longList');const q=$('#lq').value.trim().replace(/'/g,"\\'");if(!S.longFiles)box.innerHTML='<div class="empty">Loading…</div>';const no=S.longNo=(S.longNo||0)+1;
  try{const p=await call(GDR,'search_files',{query:`'${LONG}' in parents and trashed = false`+(q?` and fullText contains '${q}'`:''),excludeContentSnippets:true,pageSize:100,orderBy:q?undefined:'modifiedTime desc'});
-  const fs=(p?.files||[]).filter(f=>/document/.test(f.mimeType));S.longFiles=fs;
-  box.innerHTML=fs.length?fs.map(f=>`<button class="t" style="grid-template-columns:1fr;padding:12px 14px;text-align:left" data-lid="${esc(f.id)}"><span class="tt">${esc(f.title)}</span><span class="small muted">Edited ${esc((f.modifiedTime||'').slice(0,10))}</span></button>`).join(''):'<div class="empty">No long notes found.</div>'}
+  const fs=(p?.files||[]).filter(f=>/document/.test(f.mimeType));if(no!==S.longNo)return;S.longFiles=fs;
+  const td=qToday(),wk=addDays(td,-6),ym=td.slice(0,7),day=f=>{const o=qParts(new Date(f.modifiedTime));return `${o.year}-${o.month}-${o.day}`};
+  const grp=d=>d>=wk?'Last 7 days':d.slice(0,7)===ym?'Earlier this month':MONL[+d.slice(5,7)-1]+(d.slice(0,4)===td.slice(0,4)?'':' '+d.slice(0,4)),when=d=>d===td?'today':d===addDays(td,-1)?'yesterday':d>=wk?dayLbl(d):d.slice(0,4)===td.slice(0,4)?dm(d):lbl(d);let g='';
+  box.innerHTML=fs.length?fs.map(f=>{const d=f.modifiedTime?day(f):td,h=q?'':grp(d),top=h!==g?`<div class="grp">${esc(h)}</div>`:'';g=h;return top+`<div class="lrow"><button class="tb" data-lid="${esc(f.id)}"><span class="tt">${esc(f.title)}</span><span class="small muted">Edited ${esc(when(d))}</span></button>${MB('long',f.id)}</div>`}).join(''):`<div class="empty">${q?'No long note matches.':'No long notes yet.'}</div>`}
  catch(e){box.innerHTML=`<div class="empty">${esc(errText(e))}</div>`}}
-async function openLong(id,refetch=true){const f=(S.longFiles||[]).find(x=>x.id===id);S.longId=id;$('#longList').classList.add('hide');$('#longDoc').classList.remove('hide');
+async function openLong(id,refetch=true){const f=(S.longFiles||[]).find(x=>x.id===id);if(S.longId!==id){S.longEdit=false;window.scrollTo(0,0)}S.longId=id;$('#longMenu').innerHTML=MB('long',id);longBtn(false);$('#longTop').classList.add('hide');$('#longList').classList.add('hide');$('#longDoc').classList.remove('hide');
  $('#longTitle').textContent=f?.title||'';const box=$('#longBody');
  if(refetch||!S.docs[id]){box.innerHTML='<div class="empty">Loading…</div>';
   try{S.docs[id]=await readDoc(id);$('#longTitle').textContent=S.docs[id].title||f?.title||''}
   catch(e){if(e?.code==='response_too_large'){try{const x=await docxDoc(id);if(S.longId===id)renderDocInto(box,id,x,'',()=>{});return}catch{}}
    try{const r=await call(GDR,'read_file_content',{fileId:id});box.innerHTML=`<p class="small muted">Read-only here (${esc(errText(e))})</p><div class="para" style="cursor:default">${esc(r?.fileContent||'')}</div>`}catch(e2){box.innerHTML=`<div class="empty">${esc(errText(e2))}</div>`}return}}
- renderDocInto(box,id,S.docs[id],'',r=>openLong(id,r))}
+ if(S.longId!==id)return;longBtn(!S.docs[id].ro);renderDocInto(box,id,S.docs[id],'',r=>openLong(id,r),{read:!S.longEdit})}
+/* a long note opens for reading; Edit makes its lines tappable */
+function longBtn(on){const b=$('#longEdit');b.classList.toggle('hide',!on);b.textContent=S.longEdit?'Done':'Edit';b.classList.toggle('pri',!!S.longEdit);$('#longHint').classList.toggle('hide',!on||!S.longEdit)}
+$('#longEdit').onclick=()=>{if($('#longBody .pedit')){toast('Save or close the open line first');return}S.longEdit=!S.longEdit;openLong(S.longId,false)};
+const dmeta=(id,m)=>dget(`${DF}/${id}?fields=id`,{method:'PATCH',body:J(m)});
+function renameLong(f){sheet(`<h2>Rename</h2><label class="f">Title<input type="text" id="rnT" value="${esc(f.title)}"></label><div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn pri" id="rnGo">Save</button></div>`);const i=$('#rnT');i.focus();
+ $('#rnGo').onclick=async()=>{const t=i.value.trim();if(!t){toast('Give it a title',{err:1});return}const b=$('#rnGo');b.disabled=true;try{await dmeta(f.id,{name:t});f.title=t;if(S.docs[f.id])S.docs[f.id].title=t;if(S.longId===f.id)$('#longTitle').textContent=t;closeSheet();toast('Renamed');loadLong()}catch(e){b.disabled=false;toast(errText(e),{err:1})}}}
+/* to Drive's bin, where it stays for 30 days */
+async function binLong(f){try{await dmeta(f.id,{trashed:true});if(S.longId===f.id)$('#longBack').onclick();delete S.docs[f.id];toast('Moved to Drive\'s bin',{undo:async()=>{try{await dmeta(f.id,{trashed:false});toast('Note restored')}catch(e){toast(errText(e),{err:1})}loadLong()},ms:7000})}catch(e){toast(errText(e),{err:1})}loadLong()}
 $('#longList').addEventListener('click',e=>{const b=e.target.closest('[data-lid]');if(b)openLong(b.dataset.lid)});
-$('#longBack').onclick=()=>{S.longId=null;$('#longDoc').classList.add('hide');$('#longList').classList.remove('hide')};
+$('#longBack').onclick=()=>{S.longId=null;S.longEdit=false;$('#longTop').classList.remove('hide');$('#longDoc').classList.add('hide');$('#longList').classList.remove('hide')};
 let lqT;$('#lq').addEventListener('input',()=>{clearTimeout(lqT);lqT=setTimeout(loadLong,450)});
 $('#newLong').onclick=()=>{const opt=a=>a.map(x=>`<option>${x}</option>`).join('');
  sheet(`<h2>New long note</h2><div class="fgrid"><label class="f full">Title<input type="text" id="lnT" placeholder="Primary aldosteronism: screening and confirmation"></label>
@@ -789,7 +834,8 @@ async function takeShared(){if(shBusy)return;const open=!$('#ov').classList.cont
  $('#shNo').onclick=async()=>{closeSheet();await dropShared(keys).catch(()=>{});toast('Not saved')}}
 function sharedText(h){let text=(h.text||'').trim(),title=(h.title||'').trim(),url=(h.url||'').trim();if((h.files||[]).length)title='';if(url&&text.includes(url))url='';if(title&&text.includes(title))title='';return [title,text,url].filter(Boolean).join('\n')}
 /* into the quick note box, to check before saving; below anything not saved yet, as a separate note */
-async function noteShared(keys,txt){if(shBusy)return;shBusy=true;try{const ta=$('#noteText'),a=ta.value.trimEnd();ta.value=(a?a+'\n\n':'')+txt;ss.set(ta.value);await dropShared(keys);if(location.hash==='#note')route();else location.hash='note';toast('Check it, then tap Save note')}
+function toNoteBox(txt){const ta=$('#noteText'),a=ta.value.trimEnd();ta.value=(a?a+'\n\n':'')+txt;ss.set(ta.value);if(location.hash==='#note')route();else location.hash='note'}
+async function noteShared(keys,txt){if(shBusy)return;shBusy=true;try{toNoteBox(txt);await dropShared(keys);toast('Check it, then tap Save note')}
  catch(e){toast('The shared item could not be added: '+(e?.message||'unknown error'),{err:1})}finally{shBusy=false}}
 const dropShared=keys=>idb('shared','readwrite',s=>{keys.forEach(k=>s.delete(k))});
 async function putShared(keys,all,to){if(shBusy)return;shBusy=true;try{
@@ -823,7 +869,7 @@ function docUrl(){if(S.view==='pad'){const f=ls.get('padfolder',null);return f?`
  if(v==='long')return S.longId&&!$('#longDoc').classList.contains('hide')?d(S.longId):`https://drive.google.com/drive/folders/${LONG}`;
  if(v==='health')return `https://docs.google.com/spreadsheets/d/${HL}/edit`;return `https://docs.google.com/spreadsheets/d/${SHEET}/edit`}
 $('#docBtn').addEventListener('click',()=>{$('#docBtn').href=docUrl()});
-const SROW={pad:'pqRow',notes:'nqRow',docs:'dqRow',long:'lqRow'},SIN={pad:'pq',notes:'nq',docs:'dq',long:'lq'};
+const SROW={pad:'pqRow',notes:'nqRow',docs:'dqRow'},SIN={pad:'pq',notes:'nq',docs:'dq'};
 function srchSync(){const r=SROW[S.view];$('#srchBtn').classList.toggle('hide',!r);$('#srchBtn').setAttribute('aria-expanded',String(!!r&&!$('#'+r).classList.contains('hide')))}
 $('#srchBtn').onclick=()=>{const r=SROW[S.view];if(!r)return;const row=$('#'+r),open=row.classList.toggle('hide')===false;srchSync();if(open)$('#'+SIN[S.view]).focus();else if(S.view==='pad')padSrchOff()};
 
