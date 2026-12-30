@@ -1,6 +1,6 @@
 /* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
    If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
-const APPV='16';
+const APPV='17';
 if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
  if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
@@ -766,8 +766,10 @@ const pinSeen=new IntersectionObserver(es=>{for(const e of es)$(`#pThumbs [data-
 new IntersectionObserver(([e])=>$('#pThumbs').classList.toggle('seen',e.isIntersecting),{root:$('#pScroll'),rootMargin:'0px 0px -24px 0px'}).observe($('#pPhotos'));
 const toPhoto=(n,how='smooth')=>$(`#pRest [data-ph="${n}"]`)?.scrollIntoView({block:'center',behavior:how});
 $('#pThumbs').addEventListener('click',e=>{const b=e.target.closest('[data-pv]');if(b)inl()?toPhoto(b.dataset.pv):viewPhoto(+b.dataset.pv)});
-/* one line at a time; past another photo when there is no text between them */
-function movePhoto(n,dir){let moved=false;const p=padEdit(P.id,q=>{const {segs,ns}=padParts(q),k=ns.indexOf(n);if(k<0)return;const up=dir<0,src=segs[up?k:k+1].split('\n'),i=up?src.findLastIndex(l=>l.trim()):src.findIndex(l=>l.trim());
+/* to the next empty line, which stays, below the paragraph above it; or up to the next photo. Without either, one line at a time.
+   With no text in between, past the photo next to it */
+function movePhoto(n,dir){let moved=false;const p=padEdit(P.id,q=>{const {segs,ns}=padParts(q),k=ns.indexOf(n);if(k<0)return;const up=dir<0,src=segs[up?k:k+1].split('\n'),one=up?src.findLastIndex(l=>l.trim()):src.findIndex(l=>l.trim()),gap=(l,j)=>j>0&&!l.trim()&&!!src[j-1].trim();
+  let i=one;if(one>=0){const g=up?src.findLastIndex((l,j)=>j<one&&gap(l,j)):src.findIndex(gap)-1;if(g>=0)i=g;else if(up&&k>0)i=0;else if(!up&&k+1<ns.length)i=src.length-1}
   if(i<0){const o=k+dir;if(o<0||o>=ns.length)return;[ns[k],ns[o]]=[ns[o],ns[k]]}
   else if(up){const l=src.splice(i).join('\n');segs[k]=src.join('\n');segs[k+1]=l+(segs[k+1]?'\n'+segs[k+1]:'')}
   else{const l=src.splice(0,i+1).join('\n');segs[k]=(segs[k]?segs[k]+'\n':'')+l;segs[k+1]=src.join('\n')}
