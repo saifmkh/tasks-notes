@@ -1,6 +1,6 @@
 /* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
    If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
-const APPV='9';
+const APPV='10';
 if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
  if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
@@ -292,9 +292,9 @@ const MENUS={
    if(!shop&&dD(t)!==tm)it.push(['Move to tomorrow',()=>{const due=tm+(dT(t)?' '+dT(t):'');try{commit([editOp(t,{D:due})]);toast(`Moved to tomorrow · ${t.task}`,{undo:()=>commit([editOp(t,{D:t.due})])})}catch(e){toast(errText(e),{err:1})}}])}
   else it.push(shop?['Buy again',()=>shopAgain([t])]:['Reopen',()=>reopen(t)]);
   it.push(['Edit',()=>openEditor(t)]);menu(t.task,it)},
- note(i){const p=S.notes?.paras[+i];if(!p)return;const txt=showT(p.text).trim(),[first,...rest]=txt.split(NL).map(x=>x.trim()).filter(Boolean);
+ note(i){const p=S.notes?.paras[+i];if(!p)return;const txt=showT(p.text).trim(),first=txt.split(NL)[0].trim();
   menu(first||'Note',[['Edit',()=>{const k=S.notes.paras.map((x,j)=>[x,j]).filter(([x])=>x.text===p.text).sort(([x],[y])=>Math.abs(x.start-p.start)-Math.abs(y.start-p.start))[0]?.[1];if(k>=0)editNote(k)}],
-   ['Copy',()=>copyText(txt)],['Make a task',()=>openEditor(null,{task:first||'',details:rest.join(NL)})],
+   ['Copy',()=>copyText(txt)],
    ['Delete',async()=>{try{await delPara(NOTES,p);toast('Note deleted')}catch(e){toast(errText(e),{err:1})}loadNotes()},'del']])},
  long(id){const f=(S.longFiles||[]).find(x=>x.id===id),own=!!f?.isAppAuthorized,it=[];if(own)it.push(['Rename',()=>renameLong(f)]);
   it.push(['Copy text',async()=>{try{copyText(String((await call(GDR,'read_file_content',{fileId:id}))?.fileContent||'').replace(/^\uFEFF/,'').replace(/\r\n/g,NL).trim())}catch(e){toast(errText(e),{err:1})}}],['Open in Google Docs',()=>window.open(gdoc(id),'_blank','noopener')]);
