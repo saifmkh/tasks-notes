@@ -1,6 +1,6 @@
 /* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
    If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
-const APPV='11';
+const APPV='12';
 if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
  if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
@@ -60,7 +60,7 @@ async function signIn(){
    except while typing, in an open sheet, or on buttons that need the screen to themselves. At most one try every 5 minutes. */
 const canAuto=()=>!signing&&online()&&!T.get()&&!!ls.get('hint','')&&!!window.google?.accounts?.oauth2&&Date.now()-autoAt>3e5;
 document.addEventListener('click',e=>{if(!e.isTrusted||!canAuto()||!(e.target instanceof Element))return;
- if(e.target.closest('input,textarea,select,label,a,summary,#pCam,#pGal,[data-ns],#pPhotos,#toast,#connBtn,#refreshBtn')||document.activeElement?.matches('input,textarea,select')||!$('#ov').classList.contains('hide'))return;
+ if(e.target.closest('input,textarea,select,label,a,summary,#pCam,#pGal,#longEdit,[data-ns],#pPhotos,#toast,#connBtn,#refreshBtn')||document.activeElement?.matches('input,textarea,select')||!$('#ov').classList.contains('hide'))return;
  autoAt=Date.now();signIn()});
 /* a read or save started by the same tap waits for the renewal instead of failing */
 async function getPass(){let t=T.get();if(t)return t;await sleep(0);if(signing)await Promise.race([signP,sleep(6e4)]);return T.get()}
@@ -297,9 +297,9 @@ const MENUS={
    ['Copy',()=>copyText(txt),'ns'],
    ['Delete',async()=>{try{await delPara(NOTES,p);toast('Note deleted')}catch(e){toast(errText(e),{err:1})}loadNotes()},'del']])},
  long(id){const f=(S.longFiles||[]).find(x=>x.id===id),own=!!f?.isAppAuthorized,it=[];if(own)it.push(['Rename',()=>renameLong(f)]);
-  it.push(['Copy text',async()=>{try{copyText(String((await call(GDR,'read_file_content',{fileId:id}))?.fileContent||'').replace(/^\uFEFF/,'').replace(/\r\n/g,NL).trim())}catch(e){toast(errText(e),{err:1})}}],['Open in Google Docs',()=>window.open(gdoc(id),'_blank','noopener'),'ns']);
+  it.push(['Copy text',async()=>{try{copyText(String((await call(GDR,'read_file_content',{fileId:id}))?.fileContent||'').replace(/^\uFEFF/,'').replace(/\r\n/g,NL).trim())}catch(e){toast(errText(e),{err:1})}}],['Quick fix here',()=>quickFix(id)]);it.unshift(['Edit in Google Docs',()=>openGdoc(id),'ns']);
   if(own)it.push(['Delete',()=>binLong(f),'del']);
-  menu(f?.title||$('#longTitle').textContent||'Long note',it,own?'':"This note wasn't made in this app, so rename or delete it in Google Docs.")},
+  menu(f?.title||$('#longTitle').textContent||'Long note',it,own?'':"This note wasn't made in this app, so rename or delete it in Google Drive.")},
  pad(id){const p=padGet(id);if(!p)return;if(P.id!==id)openPad(id);const it=[];
   if(!padEmpty(p)){it.push(['Copy',padCopy,'ns']);if(navigator.share)it.push(['Share',padShare,'ns']);
    if(padText(p))it.push(['Save as quick note',()=>{toNoteBox(padText(p));toast(p.photos.length?'Text only: photos stay in the pad. Check it, then tap Save note':'Check it, then tap Save note')}])}
@@ -501,9 +501,10 @@ async function openLong(id,refetch=true){const f=(S.longFiles||[]).find(x=>x.id=
   catch(e){if(e?.code==='response_too_large'){try{const x=await docxDoc(id);if(S.longId===id)renderDocInto(box,id,x,'',()=>{});return}catch{}}
    try{const r=await call(GDR,'read_file_content',{fileId:id});box.innerHTML=`<p class="small muted">Read-only here (${esc(errText(e))})</p><div class="para" style="cursor:default">${esc(r?.fileContent||'')}</div>`}catch(e2){box.innerHTML=`<div class="empty">${esc(errText(e2))}</div>`}return}}
  if(S.longId!==id)return;longBtn(!S.docs[id].ro);renderDocInto(box,id,S.docs[id],'',r=>openLong(id,r),{read:!S.longEdit})}
-/* a long note opens for reading; Edit makes its lines tappable */
-function longBtn(on){const b=$('#longEdit');b.classList.toggle('hide',!on);b.textContent=S.longEdit?'Done':'Edit';b.classList.toggle('pri',!!S.longEdit);$('#longHint').classList.toggle('hide',!on||!S.longEdit)}
-$('#longEdit').onclick=()=>{if($('#longBody .pedit')){toast('Save or close the open line first');return}S.longEdit=!S.longEdit;openLong(S.longId,false)};
+/* a long note opens for reading; Edit opens it in Google Docs, and a quick fix makes its lines tappable here */
+function longBtn(on){const b=$('#longEdit'),q=on&&S.longEdit;b.textContent=q?'Done':'Edit';b.classList.toggle('pri',!!q);$('#longHint').classList.toggle('hide',!q)}
+$('#longEdit').onclick=()=>{if(!S.longEdit){openGdoc(S.longId);return}if($('#longBody .pedit')){toast('Save or close the open line first');return}S.longEdit=false;openLong(S.longId,false)};
+async function quickFix(id){if(S.longId!==id||!S.docs[id])await openLong(id);if(S.longId!==id)return;if(!S.docs[id]||S.docs[id].ro){toast('This note can only be edited in Google Docs.');return}S.longEdit=true;openLong(id,false)}
 const dmeta=(id,m)=>dget(`${DF}/${id}?fields=id`,{method:'PATCH',body:J(m)});
 function renameLong(f){sheet(`<h2>Rename</h2><label class="f">Title<input type="text" id="rnT" value="${esc(f.title)}"></label><div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn pri" id="rnGo">Save</button></div>`);const i=$('#rnT');i.focus();
  $('#rnGo').onclick=async()=>{const t=i.value.trim();if(!t){toast('Give it a title',{err:1});return}const b=$('#rnGo');b.disabled=true;try{await dmeta(f.id,{name:t});f.title=t;if(S.docs[f.id])S.docs[f.id].title=t;if(S.longId===f.id)$('#longTitle').textContent=t;closeSheet();toast('Renamed');loadLong()}catch(e){b.disabled=false;toast(errText(e),{err:1})}}}
@@ -512,15 +513,22 @@ async function binLong(f){try{await dmeta(f.id,{trashed:true});if(S.longId===f.i
 $('#longList').addEventListener('click',e=>{const b=e.target.closest('[data-lid]');if(b)openLong(b.dataset.lid)});
 $('#longBack').onclick=()=>{S.longId=null;S.longEdit=false;$('#longTop').classList.remove('hide');$('#longDoc').classList.add('hide');$('#longList').classList.remove('hide')};
 let lqT;$('#lq').addEventListener('input',()=>{clearTimeout(lqT);lqT=setTimeout(loadLong,450)});
-$('#newLong').onclick=()=>{const opt=a=>a.map(x=>`<option>${x}</option>`).join('');
- sheet(`<h2>New long note</h2><div class="fgrid"><label class="f full">Title<input type="text" id="lnT" placeholder="Primary aldosteronism: screening and confirmation"></label>
- <label class="f">Category<select id="lnC">${opt(['Study','Research','Work','Personal','Family','Other'])}</select></label><label class="f">Type<select id="lnY">${opt(['Session summary','Journal club','Board review','Guideline','Meeting','Reference','Plan','Other'])}</select></label>
- <label class="f">Topic (medical)<select id="lnP"><option value="">—</option>${opt(['Diabetes','Thyroid','Adrenal','Pituitary','Bone & calcium','Lipids','Gonadal','Obesity','Other'])}</select></label><label class="f">Review again<select id="lnR"><option>No</option><option>Yes</option></select></label>
- <label class="f full">Content (Markdown: # headings, - bullets)<textarea id="lnB" rows="9" placeholder="## Summary&#10;- …"></textarea></label></div>
- <div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn pri" id="lnGo">Create</button></div>`);
- $('#lnGo').onclick=async()=>{const t=$('#lnT').value.trim();if(!t){toast('Give it a title',{err:1});return}const b=$('#lnGo');b.disabled=true;
-  const meta=[$('#lnC').value,$('#lnY').value,$('#lnP').value,lbl(qToday()),'Review again: '+$('#lnR').value].filter(Boolean).join(' · ');
-  try{const r=await call(GDR,'create_file',{title:t,parentId:LONG,contentMimeType:'text/markdown',textContent:meta+'\n\n'+$('#lnB').value});closeSheet();toast(r?.outside?'Created in My Drive. Move it to your long notes folder to see it here.':'Long note created');await loadLong();if(r?.id)openLong(r.id)}catch(e){b.disabled=false;toast(errText(e),{err:1})}}};
+/* long notes are Google Docs, written in Google Docs: the app makes the doc and opens it there */
+function openGdoc(id){S.longAway=id;const w=window.open(gdoc(id),'_blank');if(w)w.opener=null;return !!w}
+$('#newLong').onclick=()=>{const opt=a=>'<option value="">—</option>'+a.map(x=>`<option>${x}</option>`).join('');
+ sheet(`<h2>New long note</h2><div class="fgrid two"><label class="f full">Title<input type="text" id="lnT" placeholder="Title"></label>
+ <label class="f">Category (optional)<select id="lnC">${opt(['Study','Research','Work','Personal','Family','Other'])}</select></label><label class="f">Type (optional)<select id="lnY">${opt(['Session summary','Journal club','Board review','Guideline','Meeting','Reference','Plan','Other'])}</select></label></div>
+ <p class="small muted">The note opens in Google Docs to write.</p>
+ <div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn pri" id="lnGo">Create</button></div>`);$('#lnT').focus();
+ $('#lnGo').onclick=async()=>{const t=$('#lnT').value.trim();if(!t){toast('Give it a title',{err:1});return}const b=$('#lnGo');b.disabled=true;b.textContent='Creating…';
+  const meta=[$('#lnC').value,$('#lnY').value,lbl(qToday())].filter(Boolean).join(' · ');
+  try{const r=await call(GDR,'create_file',{title:t,parentId:LONG,contentMimeType:'text/markdown',textContent:meta+'\n\n'});if(!r?.id)throw {code:'server_unavailable',server:GDR};
+   closeSheet();if(r.outside)toast('Created in My Drive. Move it to your long notes folder to see it here.',{ms:7000});
+   /* a slow connection can make the browser block the new window: then a button opens it */
+   if(!openGdoc(r.id)){menu(t,[['Write in Google Docs',()=>openGdoc(r.id),'ns']],'The note is created.')}
+   await loadLong();openLong(r.id)}catch(e){b.disabled=false;b.textContent='Create';toast(errText(e),{err:1})}}};
+/* back from Google Docs: show what was written there */
+document.addEventListener('visibilitychange',async()=>{const id=S.longAway;if(document.visibilityState!=='visible'||!id||!online()||!T.get())return;S.longAway=null;delete S.docs[id];if(S.view!=='long'||editing())return;loadLong();if(S.longId===id){const y=scrollY;await openLong(id);window.scrollTo(0,y)}});
 
 /* ---------- Health (habits, gym, body weight) ---------- */
 const GF=['date','time','ex','set','w','reps','setting','notes','src','at'];

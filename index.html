@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-v="11">
+<html lang="en" data-v="12">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -294,7 +294,7 @@ label.f{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
 <div class="row" id="longTop" style="flex-wrap:nowrap"><input type="search" id="lq" placeholder="Search long notes" aria-label="Search long notes" style="flex:1;min-width:0"><button class="btn pri" id="newLong" aria-label="New long note">+ New</button></div>
 <div id="longList" class="list"></div>
 <div id="longDoc" class="hide">
- <div class="row" style="margin:6px 0 10px"><button class="btn sm" id="longBack">‹ All long notes</button><span class="grow"></span><button class="btn sm hide" id="longEdit">Edit</button><span id="longMenu"></span></div>
+ <div class="row" style="margin:6px 0 10px"><button class="btn sm" id="longBack">‹ All long notes</button><span class="grow"></span><button class="btn sm" id="longEdit" title="Edit in Google Docs">Edit</button><span id="longMenu"></span></div>
  <h2 id="longTitle" style="margin-top:0"></h2>
  <p id="longHint" class="small muted hide" style="margin:0 0 8px">Tap a line to change it.</p>
  <div id="longBody" class="doc"></div>
@@ -412,7 +412,7 @@ button.set:hover{border-color:var(--brand2)}
 @media(pointer:coarse){.t,.si,.note>div:not(.ed),.lrow,#pTabs button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}}
 .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .fgrid .full{grid-column:1/-1}
-@media(max-width:520px){.fgrid{grid-template-columns:1fr}}
+@media(max-width:520px){.fgrid:not(.two){grid-template-columns:1fr}}
 .pv{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
 .dup{font-size:13px;background:var(--warnbg);border:1px solid var(--warnln);border-radius:10px;padding:6px 10px;margin-top:8px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;background:var(--toastbg);color:var(--toastfg);border-radius:14px;padding:10px 14px;display:flex;gap:12px;align-items:center;max-width:min(560px,92vw);font-size:15px;box-shadow:var(--shadow)}
@@ -428,6 +428,6 @@ button.set:hover{border-color:var(--brand2)}
 <div id="ov" class="overlay hide"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div id="toast" class="toast hide" role="status"></div>
 
-<script src="app.js?v=11" defer></script>
+<script src="app.js?v=12" defer></script>
 </body>
 </html>
