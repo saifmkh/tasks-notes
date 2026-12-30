@@ -1,6 +1,6 @@
 /* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
    If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
-const APPV='13';
+const APPV='14';
 if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
  if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
@@ -179,7 +179,7 @@ function taskHTML(t,inToday){const w=whenTxt(t,inToday),late=isOpen(t)&&dD(t)&&d
 const byDue=(a,b)=>{const da=dD(a)||'9999',db=dD(b)||'9999';if(da!==db)return da<db?-1:1;const ta=dT(a)||'99:99',tb=dT(b)||'99:99';if(ta!==tb)return ta<tb?-1:1;return (a.priority||'P4').localeCompare(b.priority||'P4')};
 document.addEventListener('click',e=>{const c=e.target.closest('[data-chk]');if(c){const t=S.tasks.find(x=>x.row==c.dataset.chk);if(t)isOpen(t)?complete(t):reopen(t);return}
  const ed=e.target.closest('[data-edit]');if(ed){const t=S.tasks.find(x=>x.row==ed.dataset.edit);if(t)openEditor(t);return}
- const g=e.target.closest('[data-go]');if(g)location.hash=g.dataset.go});
+ const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 
 /* ---------- Tasks view ---------- */
 const TABS=[['open','Open'],['shop','Shopping'],['done','Done']];
@@ -228,7 +228,7 @@ function renderShop(){const box=$('#tList');if(!S.loaded){box.innerHTML='<div cl
 async function addShop(){const ta=$('#shopIn');if(!ta)return;const items=ta.value.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean);if(!items.length){ta.focus();return}const b=$('#shopAdd');b.disabled=true;
  const openK=shopOpenKeys(),adds=[],skip=[];
  for(const it of items){const name=it.charAt(0).toUpperCase()+it.slice(1),k=norm(name);if(openK.has(k)){skip.push(name);continue}openK.add(k);adds.push(shopNew(name))}
- try{if(adds.length)ta.value='';S.shopDraft='';await appendRows(adds);toast(adds.length?`Added to Shopping · ${adds.map(a=>a.task).join(', ')}${skip.length?` · already on the list: ${skip.join(', ')}`:''}`:`Already on the list: ${skip.join(', ')}`)}
+ try{if(adds.length)ta.value='';S.shopDraft='';keepDrafts();await appendRows(adds);toast(adds.length?`Added to Shopping · ${adds.map(a=>a.task).join(', ')}${skip.length?` · already on the list: ${skip.join(', ')}`:''}`:`Already on the list: ${skip.join(', ')}`)}
  catch(e){toast(errText(e),{err:1})}finally{const bb=$('#shopAdd');if(bb)bb.disabled=false}}
 async function shopAgain(list){const openK=shopOpenKeys(),adds=list.filter(t=>!openK.has(norm(t.task))).map(t=>shopNew(t.task));if(!adds.length){toast('Already on the list');return}
  try{await appendRows(adds);toast(`Back on the list · ${adds.map(a=>a.task).join(', ')}`)}catch(e){toast(errText(e),{err:1})}}
@@ -269,28 +269,36 @@ const sel=(id,arr,v,blank)=>`<select id="${id}">${blank?'<option value=""></opti
 const diff=(a,b)=>{const x=taskToRow(a),y=taskToRow(b),o={};y.forEach((v,i)=>{if(v!==x[i])o[COL[i]]=v});return o};
 function openEditor(t,pre){const isNew=!t;t=t||{row:null,task:'',status:'To do',priority:'P4',due:'',project:'Inbox',area:'',labels:'',source:'Manual',repeat:'',est:'',link:'',details:'',created:'',completed:'',...(pre||{})};
  const projects=[...new Set(S.tasks.map(x=>x.project).filter(Boolean))];
- sheet(`<h2>${isNew?'New task':'Edit task'}</h2><div class="fgrid">
+ const link=t.link&&/^https:\/\//.test(t.link);
+ sheet(`<div class="row eh"><h2 class="grow">${isNew?'New task':'Edit task'}</h2>${isNew?'':'<button class="mb" id="eDots" aria-label="More actions" aria-expanded="false">⋮</button>'}</div>
+ ${isNew?'':'<div class="menu hide" id="eActs"><button id="eDupl">Duplicate</button><button id="eCancelTask">Cancel task</button></div>'}
+ <div class="fgrid two">
  <label class="f full">Task<textarea id="eTask" rows="2">${esc(t.task)}</textarea></label>
- <label class="f">Status${sel('eStatus',STATUSES,t.status)}</label><label class="f">Priority${sel('ePri',PRIS,t.priority)}</label>
- <label class="f">Due date<input type="date" id="eDate" value="${esc(dD(t))}"></label><label class="f">Due time<input type="time" id="eTime" value="${esc(dT(t))}"></label>
- <label class="f">Area${sel('eArea',AREAS,t.area,1)}</label><label class="f">Labels${sel('eLab',LABELS,t.labels,1)}</label>
- <label class="f">Project<input type="text" id="eProj" list="projList" value="${esc(t.project)}"><datalist id="projList">${projects.map(p=>`<option value="${esc(p)}">`).join('')}</datalist></label>
- <label class="f">Source${sel('eSrc',SOURCES,t.source,1)}</label>
+ <label class="f">Date<input type="date" id="eDate" value="${esc(dD(t))}"></label><label class="f">Time<input type="time" id="eTime" value="${esc(dT(t))}"></label>
+ <div class="f full"><span id="ePriL">Priority</span><div class="pris" role="group" aria-labelledby="ePriL">${PRIS.map(p=>`<button type="button" data-pri="${p}" class="${p}" aria-pressed="${p===(t.priority||'P4')}">${p}</button>`).join('')}</div><input type="hidden" id="ePri" value="${esc(t.priority||'P4')}"></div>
+ <label class="f full">Details<textarea id="eDet" rows="3" placeholder="Add details">${esc(t.details)}</textarea></label></div>
+ ${link?`<p class="small" style="margin:8px 0 0"><a href="${esc(t.link)}" target="_blank" rel="noopener">Open link</a></p>`:''}
+ <details class="tfold" id="eMore"${t.repeat?' open':''}><summary>More options<span class="n sum" id="eSum"></span></summary><div class="fgrid two">
+ <label class="f">Area${sel('eArea',AREAS,t.area,1)}</label><label class="f">Label${sel('eLab',LABELS,t.labels,1)}</label>
+ <label class="f">Project<input type="text" id="eProj" list="projList" value="${esc(t.project)}"><datalist id="projList">${projects.map(p=>`<option value="${esc(p)}">`).join('')}</datalist></label><label class="f">Status${sel('eStatus',STATUSES,t.status)}</label>
  <label class="f full">Repeat<input type="text" id="eRep" placeholder="every Tuesday starting 2026-12-01 ending 2026-12-29" value="${esc(t.repeat)}"></label>
  <label class="f">Estimate (min)<input type="number" id="eEst" value="${esc(t.est)}"></label><label class="f">Link<input type="url" id="eLink" value="${esc(t.link)}"></label>
- <label class="f full">Details<textarea id="eDet" rows="4">${esc(t.details)}</textarea></label>
- ${isNew?'':`<label class="f">Created on<input type="text" id="eCr" value="${esc(t.created)}"></label><label class="f">Completed on<input type="text" id="eCo" value="${esc(t.completed)}" placeholder="YYYY-MM-DD HH:MM"></label>`}
- </div>${t.link&&/^https:\/\//.test(t.link)?`<p class="small"><a href="${esc(t.link)}" target="_blank" rel="noopener">Open link</a></p>`:''}
- <div class="row" style="margin-top:14px">${isNew?'':`<button class="btn sm" id="eCancelTask">Cancel task</button><button class="btn sm" id="eDupl">Duplicate</button>`}<span class="grow"></span><button class="btn" data-close>Close</button><button class="btn pri" id="eSave">${isNew?'Add task':'Save'}</button></div>`);
- const read=()=>{const n={...t,task:$('#eTask').value.trim(),status:$('#eStatus').value,priority:$('#ePri').value,due:$('#eDate').value?($('#eDate').value+($('#eTime').value?' '+$('#eTime').value:'')):'',area:$('#eArea').value,labels:$('#eLab').value,project:$('#eProj').value.trim(),source:$('#eSrc').value,repeat:$('#eRep').value.trim(),est:$('#eEst').value,link:$('#eLink').value.trim(),details:$('#eDet').value.trim()};if(!isNew){n.created=$('#eCr').value.trim();n.completed=$('#eCo').value.trim()}if(n.status==='Done'&&!n.completed)n.completed=qNow();return n};
+ <label class="f">Source${sel('eSrc',SOURCES,t.source,1)}</label><label class="f">Created on<input type="text" id="eCr" value="${esc(isNew?qNow():t.created)}"></label>
+ <label class="f full">Completed on<input type="text" id="eCo" value="${esc(t.completed)}" placeholder="YYYY-MM-DD HH:MM"></label></div></details>
+ <div class="row" style="margin-top:14px"><span class="grow"></span><button class="btn" data-close>Close</button><button class="btn pri" id="eSave">${isNew?'Add task':'Save'}</button></div>`);
+ $$('#sheet [data-pri]').forEach(b=>b.onclick=()=>{$('#ePri').value=b.dataset.pri;$$('#sheet [data-pri]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});
+ const sum=()=>{const pj=$('#eProj').value.trim(),st=$('#eStatus').value;$('#eSum').textContent=[$('#eArea').value,$('#eLab').value,pj==='Inbox'?'':pj,st==='To do'?'':st,$('#eRep').value.trim()?'repeats':''].filter(Boolean).join(' · ')};sum();$('#eMore').addEventListener('input',sum);
+ if(!isNew)$('#eDots').onclick=()=>$('#eDots').setAttribute('aria-expanded',String(!$('#eActs').classList.toggle('hide')));
+ const read=()=>{const n={...t,task:$('#eTask').value.trim(),status:$('#eStatus').value,priority:$('#ePri').value,due:$('#eDate').value?($('#eDate').value+($('#eTime').value?' '+$('#eTime').value:'')):'',area:$('#eArea').value,labels:$('#eLab').value,project:$('#eProj').value.trim(),source:$('#eSrc').value,repeat:$('#eRep').value.trim(),est:$('#eEst').value,link:$('#eLink').value.trim(),details:$('#eDet').value.trim()};n.created=$('#eCr').value.trim();n.completed=$('#eCo').value.trim();if(n.status==='Done'&&!n.completed)n.completed=qNow();return n};
  $('#eSave').onclick=async()=>{const n=read();if(!n.task){toast('Write the task first',{err:1});return}const b=$('#eSave');b.disabled=true;
-  try{if(isNew){const d=findDup(n);if(d&&!S.dupDone[n.task]){S.dupDone[n.task]=1;b.disabled=false;toast(`Looks like a duplicate of “${d.task}”. Tap Add again to add anyway.`,{err:1});return}n.created=qNow();await appendRows([n]);toast(`Added · ${n.task}${n.due?' · '+n.due:''} · ${n.priority}`)}
+  try{if(isNew){const d=findDup(n);if(d&&!S.dupDone[n.task]){S.dupDone[n.task]=1;b.disabled=false;toast(`Looks like a duplicate of “${d.task}”. Tap Add again to add anyway.`,{err:1});return}n.created=n.created||qNow();await appendRows([n]);toast(`Added · ${n.task}${n.due?' · '+n.due:''} · ${n.priority}`)}
    else{const prev={...t},set=diff(prev,n);if(Object.keys(set).length)commit([editOp(prev,set)]);const t2={...n};toast(`Saved · ${n.task}`,{undo:()=>{const u=diff(t2,prev);if(Object.keys(u).length)commit([editOp(t2,u)])}})}
    closeSheet()}catch(e){b.disabled=false;toast(errText(e),{err:1})}};
  if(!isNew){$('#eCancelTask').onclick=async()=>{const n={...t,status:'Done',completed:qNow(),details:(t.details?t.details+' · ':'')+'Cancelled'};try{commit([editOp(t,diff(t,n))]);closeSheet();toast('Cancelled (kept in history)')}catch(e){toast(errText(e),{err:1})}};
-  $('#eDupl').onclick=()=>{const n=read();closeSheet();openEditor(null);setTimeout(()=>{$('#eTask').value=n.task;$('#ePri').value=n.priority;$('#eArea').value=n.area;$('#eLab').value=n.labels;$('#eProj').value=n.project;$('#eDet').value=n.details},0)}}
+  $('#eDupl').onclick=()=>{const n=read();closeSheet();openEditor(null,{task:n.task,priority:n.priority,area:n.area,labels:n.labels,project:n.project,details:n.details})}}
  if(isNew)setTimeout(()=>$('#eTask').focus(),50)}
-function sheet(html){$('#sheet').innerHTML=html;$('#ov').classList.remove('hide');$$('#sheet [data-close]').forEach(b=>b.onclick=closeSheet)}
+const sheetVals=()=>J($$('#sheet input,#sheet select,#sheet textarea').map(x=>x.value));let sheet0='';
+function sheet(html){$('#sheet').innerHTML=html;$('#ov').classList.remove('hide');sheet0=sheetVals();$$('#sheet [data-close]').forEach(b=>b.onclick=closeSheet)}
 /* the menu of one item, opened by its ⋮ button or by press and hold (right-click on a computer). Items: [label, action, 'del' to ask twice or 'ns' when the tap must not start a sign-in] */
 const MB=(k,v)=>`<button class="mb" data-m="${k}" data-mv="${esc(v)}" aria-label="More options">⋮</button>`;
 function menu(title,items,note=''){sheet(`<h2 class="mt">${esc(title)}</h2><div class="menu">${items.map(([l,,d],i)=>`<button data-mi="${i}"${d==='del'?' class="del"':d?' data-ns':''}>${esc(l)}</button>`).join('')}</div>${note?`<p class="small muted">${esc(note)}</p>`:''}<div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn" data-close>Close</button></div>`);
@@ -367,13 +375,12 @@ async function quickAdd(text){const adds=[],skip=[],openK=shopOpenKeys();
   const d=findDup(r.t);if(d&&!S.dupDone[r.t.task]){S.dupDone[r.t.task]=1;toast(`Looks like a duplicate of “${d.task}”. Tap Add again to add anyway.`,{err:1});return}adds.push(r.t)}
  if(!adds.length){if(skip.length)toast('Already on the shopping list: '+skip.join(', '));return}
  try{await appendRows(adds)}catch(e){toast(errText(e),{err:1});return}
- $('#nlText').value='';grow();const a=adds[0],one=adds.length===1,last=S.tasks[S.tasks.length-1];
+ $('#nlText').value='';grow();keepDrafts();const a=adds[0],one=adds.length===1,last=S.tasks[S.tasks.length-1];
  toast(one?`Added${isShop(a)?' to Shopping':''} · ${a.task}${a.due?' · '+dayLbl(a.due.slice(0,10))+a.due.slice(10):''}${a.priority!=='P4'?' · '+a.priority:''}`:`${adds.length} added${adds.every(isShop)?' to Shopping':''}`,one&&!isShop(a)?{act:['Edit',()=>openEditor(S.tasks.find(t=>t.row===(KEY[last.row]||last.row))||last)]}:{})}
 $('#nlGo').onclick=()=>{const v=$('#nlText').value;if(v.trim())quickAdd(v);else openEditor(null)};
 function grow(){const t=$('#nlText');t.style.height='auto';t.style.height=Math.min(200,Math.max(48,t.scrollHeight+2))+'px'}
 $('#nlText').addEventListener('input',grow);
 $('#nlText').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#nlGo').click()}});
-$('#fab').onclick=()=>{$('#noteText').focus()};
 
 
 /* ---------- Google Docs helpers ---------- */
@@ -627,7 +634,7 @@ async function addSets(list,date,src){const now=qNow(),rows=[],count={};
  const known=new Set(H.mach.map(m=>exKey(m.name))),add=[];for(const s of list){const k=exKey(s.ex);if(!known.has(k)){known.add(k);add.push([guard(s.ex),'',guard(s.setting||''),'',qToday()])}}
  if(add.length)await call(GS,'append_values',{spreadsheetId:HL,range:'Machines!A:E',values:add});return rows.length}
 $('#gAdd').onclick=async()=>{const ex=$('#gEx').value.trim(),w=num($('#gW').value),r=num($('#gR').value);if(!ex){toast('Choose a machine or exercise',{err:1});return}if(r===''){toast('Add the reps',{err:1});return}
- const b=$('#gAdd');b.disabled=true;try{await addSets([{ex,w,reps:r,setting:$('#gS').value.trim(),n:1}],qToday(),'App');toast(`Saved · ${ex} · ${fmtW(w)||'bodyweight'}${w!==''?' kg':''} × ${r}`);await loadHealth(true);$('#gEx').value=ex;showLast()}catch(e){toast(errText(e),{err:1})}finally{b.disabled=false}};
+ const b=$('#gAdd');b.disabled=true;try{await addSets([{ex,w,reps:r,setting:$('#gS').value.trim(),n:1}],qToday(),'App');gymTyped=false;keepDrafts();toast(`Saved · ${ex} · ${fmtW(w)||'bodyweight'}${w!==''?' kg':''} × ${r}`);await loadHealth(true);$('#gEx').value=ex;showLast()}catch(e){toast(errText(e),{err:1})}finally{b.disabled=false}};
 $('#gToday').addEventListener('click',e=>{const b=e.target.closest('[data-gs]');if(!b)return;const s=H.sets.find(x=>x.row==b.dataset.gs);if(!s)return;
  sheet(`<h2>${esc(s.ex)} · set ${esc(s.set)}</h2><div class="fgrid"><label class="f">Weight (kg)<input type="number" id="seW" step="0.5" value="${esc(fmtW(s.w))}"></label><label class="f">Reps<input type="number" id="seR" value="${esc(s.reps)}"></label><label class="f full">Setting<input type="text" id="seS" value="${esc(s.setting)}"></label></div>
  <div class="row" style="margin-top:14px"><button class="btn sm" id="seDel">Remove set</button><span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn pri" id="seGo">Save</button></div>`);
@@ -683,7 +690,7 @@ $('#mjAdd').onclick=async()=>{const d=+$('#mjDose').value,dt=$('#mjDate').value|
  const b=$('#mjAdd');b.disabled=true;try{await call(GS,'append_values',{spreadsheetId:HL,range:'Medications!A:I',values:[[dt,'',MED.name,d,guard($('#mjSite').value),'','','App',qNow()]]});$('#mjSite').value='';$('#mjDate').value='';toast(`Saved · ${MED.short} ${d} mg · ${dm(dt)}`);await loadHealth(true)}catch(e){toast(errText(e),{err:1})}finally{b.disabled=false}};
 $('#pRange').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b){H.range=+b.dataset.r;renderProg()}});
 $('#pEx').addEventListener('change',e=>{H.ex=e.target.value;renderProg()});
-$('#bwAdd').onclick=async()=>{const w=num($('#bwIn').value);if(w===''){toast('Type your weight in kg',{err:1});return}try{await call(GS,'append_values',{spreadsheetId:HL,range:"'Body weight'!A:C",values:[[qToday(),w,'']]});$('#bwIn').value='';toast(`Saved · ${w} kg`);loadHealth(true)}catch(e){toast(errText(e),{err:1})}};
+$('#bwAdd').onclick=async()=>{const w=num($('#bwIn').value);if(w===''){toast('Type your weight in kg',{err:1});return}try{await call(GS,'append_values',{spreadsheetId:HL,range:"'Body weight'!A:C",values:[[qToday(),w,'']]});$('#bwIn').value='';keepDrafts();toast(`Saved · ${w} kg`);loadHealth(true)}catch(e){toast(errText(e),{err:1})}};
 
 /* ---------- Scratch pad: saved on this device at every keystroke, then copied to Drive ---------- */
 /* text lives in localStorage (one key per pad), photos in IndexedDB, Drive gets one text file per pad with its photos beside it */
@@ -853,7 +860,7 @@ async function takeShared(){if(shBusy)return;const open=!$('#ov').classList.cont
  $('#shNo').onclick=async()=>{closeSheet();await dropShared(keys).catch(()=>{});toast('Not saved')}}
 function sharedText(h){let text=(h.text||'').trim(),title=(h.title||'').trim(),url=(h.url||'').trim();if((h.files||[]).length)title='';if(url&&text.includes(url))url='';if(title&&text.includes(title))title='';return [title,text,url].filter(Boolean).join('\n')}
 /* into the quick note box, to check before saving; below anything not saved yet, as a separate note */
-function toNoteBox(txt){const ta=$('#noteText'),a=ta.value.trimEnd();ta.value=(a?a+'\n\n':'')+txt;ss.set(ta.value);if(location.hash==='#note')route();else location.hash='note'}
+function toNoteBox(txt){const ta=$('#noteText'),a=ta.value.trimEnd();ta.value=(a?a+'\n\n':'')+txt;ss.set(ta.value);go('note')}
 async function noteShared(keys,txt){if(shBusy)return;shBusy=true;try{toNoteBox(txt);await dropShared(keys);toast('Check it, then tap Save note')}
  catch(e){toast('The shared item could not be added: '+(e?.message||'unknown error'),{err:1})}finally{shBusy=false}}
 const dropShared=keys=>idb('shared','readwrite',s=>{keys.forEach(k=>s.delete(k))});
@@ -864,7 +871,7 @@ async function putShared(keys,all,to){if(shBusy)return;shBusy=true;try{
   const add=t=>padEdit(id,q=>{const a=q.text.replace(/\s+$/,'');q.text=(a?a+'\n\n':'')+t+'\n'});
   if(body)add(body);await dropShared([keys[i]]);
   if(files.length){const n=await addPhotos(id,files,one?[cap]:[]);if(!n&&cap)add(cap)}}
- if(location.hash!=='#pad')location.hash='pad';if(S.view==='pad')renderPad();toast(old?`Added to "${padTitle(padGet(id)).slice(0,30)}"`:'Added to a new pad')
+ go('pad');toast(old?`Added to "${padTitle(padGet(id)).slice(0,30)}"`:'Added to a new pad')
  }catch(e){toast('The shared item could not be added: '+(e?.message||'unknown error'),{err:1})}finally{shBusy=false}}
 window.addEventListener('storage',e=>{if(e.key&&e.key.startsWith(PD)&&S.view==='pad'&&document.activeElement!==$('#pText')&&!$('#pPhotos').contains(document.activeElement))renderPad()});
 window.addEventListener('pagehide',()=>{if(P.undo)endUndo()});
@@ -873,13 +880,13 @@ window.addEventListener('pagehide',()=>{if(P.undo)endUndo()});
 const TITLES={pad:'Pad',tasks:'Tasks',notes:'Notes',long:'Notes',docs:'Notes',health:'Health'},NAVG={long:'notes',docs:'notes'};
 const NTABS=[['notes','Quick'],['long','Long'],['perm','Permanent'],['about','About me']];
 function renderNTabs(h){const on=k=>k===h||(h==='docs'&&k===S.docTab);$('#nTabs').innerHTML=NTABS.map(([k,l])=>`<button data-go="${k}" aria-pressed="${on(k)}">${l}</button>`).join('');$('#nTabs').classList.toggle('hide',!['notes','long','docs'].includes(h))}
-function route(){let h=(location.hash||'').slice(1);let focus=false;if(h==='note'){h='notes';focus=true}if(h==='shop'){S.tab='shop';h='tasks'}if(h==='perm'||h==='about'){S.docTab=h;h='docs'}let np=false;if(h==='newpad'){h='pad';np=true}if(!TITLES[h])h='pad';S.view=h;renderNTabs(h);
+function route(){let h=(location.hash||'').slice(1);S.hash=h;let focus=false;if(h==='note'){h='notes';focus=true}if(h==='shop'){S.tab='shop';h='tasks'}if(h==='perm'||h==='about'){S.docTab=h;h='docs'}let np=false;if(h==='newpad'){h='pad';np=true}if(!TITLES[h])h='pad';S.view=h;renderNTabs(h);
  $$('.view').forEach(v=>v.classList.toggle('hide',v.id!=='v-'+h));$$('.nav button').forEach(b=>{if(b.dataset.v===(NAVG[h]||h))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
- $('#vtitle').textContent=TITLES[h];srchSync();$('#fab').classList.toggle('hide',h!=='notes');
+ $('#vtitle').textContent=TITLES[h];srchSync();
  if(h==='notes'){if(!S.notes)loadNotes();else renderNotes();if(focus)setTimeout(()=>{const t=$('#noteText');t.focus();t.setSelectionRange(t.value.length,t.value.length)},80)}
- if(h==='docs')loadDoc(!S.docs[S.docTab]);if(h==='long'&&!S.longFiles)loadLong();if(h==='tasks')renderTasksAll();if(h==='pad'){np?newPad():renderPad(true);if(Date.now()-(P.last||0)>20e3)syncPads()}if(h==='health'){renderHealth();if(!H.loaded)loadHealth()}}
-$$('.nav button').forEach(b=>b.onclick=()=>{const same=(NAVG[S.view]||S.view)===b.dataset.v;location.hash=b.dataset.v;if(same||Date.now()-S.lastLoad>20e3)setTimeout(()=>refreshView(true),0)});
-window.addEventListener('hashchange',route);
+ if(h==='docs')loadDoc(!S.docs[S.docTab]);if(h==='long'&&!S.longFiles)loadLong();if(h==='tasks'){renderTasksAll();grow()}if(h==='pad'){np?newPad():renderPad(true);if(Date.now()-(P.last||0)>20e3)syncPads()}if(h==='health'){renderHealth();if(!H.loaded)loadHealth()}}
+$$('.nav button').forEach(b=>b.onclick=()=>{const same=(NAVG[S.view]||S.view)===b.dataset.v;go(b.dataset.v);if(same||Date.now()-S.lastLoad>20e3)setTimeout(()=>refreshView(true),0)});
+window.addEventListener('hashchange',()=>{if(location.hash.slice(1)!==S.hash)route()});
 function refreshView(quiet){loadTasks(quiet);syncPads();if(editing())return;if(S.view==='notes')loadNotes();if(S.view==='docs')loadDoc(true);if(S.view==='long')S.longId?openLong(S.longId):loadLong();if(S.view==='health')loadHealth(quiet)}
 $('#refreshBtn').onclick=()=>T.get()?refreshView():signIn();
 $('#connBtn').onclick=signIn;
@@ -892,6 +899,45 @@ const SROW={pad:'pqRow',notes:'nqRow',docs:'dqRow'},SIN={pad:'pq',notes:'nq',doc
 function srchSync(){const r=SROW[S.view];$('#srchBtn').classList.toggle('hide',!r);$('#srchBtn').setAttribute('aria-expanded',String(!!r&&!$('#'+r).classList.contains('hide')))}
 $('#srchBtn').onclick=()=>{const r=SROW[S.view];if(!r)return;const row=$('#'+r),open=row.classList.toggle('hide')===false;srchSync();if(open)$('#'+SIN[S.view]).focus();else if(S.view==='pad')padSrchOff()};
 
+/* ---------- back button ---------- */
+/* Main pages add nothing to the browser history, so back leaves the app. Whatever is open on top, and the pages
+   under Quick notes, each hold one history step, so back closes them one at a time, the newest first */
+function go(h){history.replaceState(history.state,'','#'+h);route()}
+const shown=e=>!!e&&e.offsetParent!==null,openEd=()=>$$('#notesList .ed,.pedit').find(shown);
+function layers(){const L=[],v=S.view,add=(close,dirty)=>L.push({close,dirty});
+ if(v==='long'||v==='docs')add(()=>go('notes'));
+ if(v==='long'&&S.longId)add(()=>$('#longBack').onclick());
+ if(v==='long'&&!S.longId&&$('#lq').value)add(()=>{$('#lq').value='';loadLong()});
+ if(v==='tasks'&&!$('#fPanel').classList.contains('hide'))add(()=>$('#fBtn').onclick());
+ if(SROW[v]&&!$('#'+SROW[v]).classList.contains('hide'))add(()=>{if(v==='pad')return padSrchOff();$('#'+SIN[v]).value='';$('#'+SROW[v]).classList.add('hide');srchSync();v==='notes'?renderNotes():loadDoc(false)});
+ const ed=openEd();if(ed)add(()=>ed.querySelector('[data-a=x]').click(),()=>[...ed.querySelectorAll('textarea')].some(t=>t.value!==t.defaultValue));
+ if(!$('#ov').classList.contains('hide'))add(closeSheet,()=>!$('#rpGo')&&sheetVals()!==sheet0);
+ return L}
+const bk={wait:false,armed:0,due:false};
+/* wait: a history step made here, not by the person, is on its way */
+/* every step is stamped, so one without a stamp is an address opened from outside, such as a home screen shortcut */
+function syncBack(){bk.due=false;if(bk.wait)return;if(!history.state)history.replaceState({d:0},'');const want=layers().length,cur=history.state?.d||0;
+ if(want>cur)for(let d=cur+1;d<=want;d++)history.pushState({d},'','#'+S.hash);
+ else if(want<cur){bk.wait=true;history.go(want-cur)}}
+const backSoon=()=>{if(!bk.due){bk.due=true;setTimeout(syncBack,0)}};
+window.addEventListener('popstate',e=>{const at=()=>history.replaceState(history.state,'','#'+S.hash);
+ if(!e.state){bk.wait=false;backSoon();return}/* hashchange opens it */
+ if(bk.wait){bk.wait=false;at();syncBack();return}
+ const to=e.state?.d||0;for(let n=layers().length-to;n>0;n--){const top=layers().pop();if(!top)break;
+  if(top.dirty?.()&&Date.now()-bk.armed>5000){bk.armed=Date.now();toast('Press back again to discard',{ms:5000});bk.wait=true;history.go(n);return}
+  bk.armed=0;top.close()}
+ at();syncBack()});
+document.addEventListener('input',()=>{bk.armed=0;backSoon()});
+
+/* ---------- unfinished text on the main pages ---------- */
+/* kept on the device, as the quick note is, because back leaves the app from there. Health entries only for the same day */
+let gymTyped=false;const GYM=['gEx','gW','gR','gS'];
+function keepDrafts(){ls.set('drafts',{day:qToday(),nl:$('#nlText').value,shop:S.shopDraft||'',gym:gymTyped?GYM.map(k=>$('#'+k).value):null,bw:$('#bwIn').value})}
+document.addEventListener('input',e=>{const k=e.target.id;if(GYM.includes(k))gymTyped=true;if(GYM.includes(k)||['nlText','shopIn','bwIn'].includes(k))keepDrafts()});
+function restoreDrafts(){const d=ls.get('drafts',null);if(!d)return;$('#nlText').value=d.nl||'';S.shopDraft=d.shop||'';if(d.day!==qToday())return;$('#bwIn').value=d.bw||'';if(d.gym){gymTyped=true;GYM.forEach((k,i)=>$('#'+k).value=d.gym[i]||'')}}
+/* a health box saves when it is left: leaving the app counts too */
+document.addEventListener('visibilitychange',()=>{const i=document.activeElement;if(document.visibilityState==='hidden'&&i?.matches?.('#hForm [data-hi]')&&(habOf(H.day)?.[i.dataset.hi]||'')!==i.value.trim())setHab(H.day,{[i.dataset.hi]:i.value.trim()},true)});
+
 /* ---------- refresh loop ---------- */
 const editing=()=>!!document.querySelector('#notesList .ed,.pedit');
 setInterval(()=>{connUI();const vis=document.visibilityState==='visible',age=Date.now()-S.lastLoad;if(vis&&age>60e3&&T.get()){loadTasks(true);syncPads();if(S.view==='notes'&&!editing())loadNotes()}},30e3);
@@ -899,9 +945,9 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 window.addEventListener('online',()=>{connUI();loadGis().catch(()=>{});loadTasks(true);syncPads()});window.addEventListener('offline',connUI);
 
 /* ---------- boot ---------- */
-S.tab=ls.get('tab','open');H.tab=ls.get('htab','today');if(!['today','gym','progress'].includes(H.tab))H.tab='today';if(!TABS.some(([k])=>k===S.tab))S.tab='open';$('#noteText').value=ss.get();$('#noteDate').textContent=lbl(qToday());
+S.tab=ls.get('tab','open');H.tab=ls.get('htab','today');if(!['today','gym','progress'].includes(H.tab))H.tab='today';if(!TABS.some(([k])=>k===S.tab))S.tab='open';$('#noteText').value=ss.get();restoreDrafts();$('#noteDate').textContent=lbl(qToday());
 {const c=ls.get('base',null);if(c?.rows){S.base=c.rows;S.syncedAt=c.at;S.loaded=true}overlay();if(qGet().length)S.loaded=true}
-applySettings(ls.get('cfg',null));setSync('ok');connUI();route();takeShared();navigator.storage?.persist?.().catch(()=>{});
+applySettings(ls.get('cfg',null));setSync('ok');connUI();route();new MutationObserver(backSoon).observe(document.querySelector('.app'),{subtree:true,childList:true,attributes:true,attributeFilter:['class']});new MutationObserver(backSoon).observe($('#ov'),{attributes:true,attributeFilter:['class']});syncBack();takeShared();navigator.storage?.persist?.().catch(()=>{});
 if(!S.loaded){$('#tList').innerHTML='<div class="empty" style="margin-top:14px">Tap Connect to load your tasks.</div>'}
 if(online())loadGis().then(connUI,()=>{});
 if(T.get())(async()=>{if(!NOTES)await loadSettings();else loadSettings();await loadTasks();if(!['tasks','pad'].includes(S.view))route()})();
