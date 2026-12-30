@@ -1,6 +1,6 @@
 /* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
    If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
-const APPV='14';
+const APPV='15';
 if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
  if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
@@ -312,7 +312,7 @@ const MENUS={
   it.push(['Edit',()=>openEditor(t)]);menu(t.task,it)},
  note(i){const p=S.notes?.paras[+i];if(!p)return;const txt=showT(p.text).trim(),first=txt.split(NL)[0].trim();
   menu(first||'Note',[['Edit',()=>{const k=S.notes.paras.map((x,j)=>[x,j]).filter(([x])=>x.text===p.text).sort(([x],[y])=>Math.abs(x.start-p.start)-Math.abs(y.start-p.start))[0]?.[1];if(k>=0)editNote(k)}],
-   ['Copy',()=>copyText(txt),'ns'],
+   ['Copy',()=>copyText(txt),'ns'],...(navigator.share?[['Share',()=>navigator.share({text:txt}).catch(e=>{if(e?.name!=='AbortError')toast('Sharing did not work here. Use Copy instead.',{err:1})}),'ns']]:[]),
    ['Delete',async()=>{try{await delPara(NOTES,p);toast('Note deleted')}catch(e){toast(errText(e),{err:1})}loadNotes()},'del']])},
  long(id){const f=(S.longFiles||[]).find(x=>x.id===id),own=!!f?.isAppAuthorized,it=[];if(own)it.push(['Rename',()=>renameLong(f)]);
   it.push(['Copy text',async()=>{try{copyText(String((await call(GDR,'read_file_content',{fileId:id}))?.fileContent||'').replace(/^\uFEFF/,'').replace(/\r\n/g,NL).trim())}catch(e){toast(errText(e),{err:1})}}],['Quick fix here',()=>quickFix(id)]);it.unshift(['Edit in Google Docs',()=>openGdoc(id),'ns']);
@@ -713,9 +713,10 @@ function padNew(text='',photos=[]){const now=Date.now(),q=qParts(),s=String(new 
 /* change one pad: always from the stored copy, so a sync running meanwhile is never overwritten */
 function padEdit(id,f){const p=padGet(id);if(!p)return null;f(p);delete p.auto;p.ed=Date.now();p.v++;p.dirty=true;padPut(p);padSoon();return p}
 function padSoon(ms=3000){clearTimeout(P.t);P.t=setTimeout(syncPads,ms);padStat()}
-/* one or two words under the pad; the title says it in full, and a problem is shown in full */
-function padStat(m){const el=$('#pStat'),p=padGet(P.id);if(!el||!p)return;const [t,l]=m?[m,m]:padEmpty(p)&&!p.rev?['','']:!p.dirty?['Saved','Saved here and in Drive']:P.sync?['Syncing…','Copying to Drive…']:!online()?['Offline','Saved here · offline']:!T.get()?['Not synced','Saved here · connect to copy to Drive']:['Syncing…','Saved here, copying to Drive soon'];
- if(el.textContent!==t)el.textContent=t;el.title=l;el.classList.toggle('ok',t==='Saved')}
+/* the pad's own state: the dot beside the title, with a word only when it is not saved everywhere. The title says it in full */
+function padStat(m){const el=$('#pStat'),p=padGet(P.id);if(!el||!p)return;const [k,t,l]=m?['err','Not synced',m]:padEmpty(p)&&!p.rev?['ok','','']:!p.dirty?['ok','','Saved here and in Drive']:!online()?['off','Offline','Saved here · offline']:P.sync?['busy','Syncing…','Copying to Drive…']:!T.get()?['off','Not synced','Saved here · connect to copy to Drive']:['busy','Syncing…','Saved here, copying to Drive soon'];
+ if(el.textContent!==t)el.textContent=t;el.title=l;$('#refreshBtn').dataset.pad=k}
+$('#pStat').onclick=()=>{const l=$('#pStat').title;if(l)toast(l)};
 function padUrl(id,n,b){const k=phKey(id,n);if(P.urls.has(k))return P.urls.get(k);const u=URL.createObjectURL(b);P.urls.set(k,u);return u}
 function padUnUrl(id,n){const k=phKey(id,n),u=P.urls.get(k);if(u){URL.revokeObjectURL(u);P.urls.delete(k)}}
 function padTabs(){$('#pTabs').innerHTML=padAll().map(p=>`<button data-pad="${esc(p.id)}" aria-pressed="${p.id===P.id}">${esc(padTitle(p).slice(0,22))}</button>`).join('')}
@@ -726,11 +727,18 @@ function padSearch(){const q=$('#pq').value.toLowerCase().split(/\s+/).filter(Bo
  const hits=padAll().filter(p=>{const t=(p.text+'\n'+p.photos.map(x=>x.cap).join('\n')).toLowerCase();return q.every(w=>t.includes(w))});
  box.innerHTML=hits.length?hits.map(p=>{const ls=[...p.text.split('\n').map(l=>[l,'']),...p.photos.flatMap(x=>x.cap.split('\n').map(l=>[l,`Photo ${x.n}: `]))].filter(([l])=>l.trim()),m=ls.find(([l])=>q.every(w=>l.toLowerCase().includes(w)))||ls.find(([l])=>q.some(w=>l.toLowerCase().includes(w)))||['',''],at=Math.max(0,m[0].toLowerCase().indexOf(q.find(w=>m[0].toLowerCase().includes(w))||'')-40);
   return `<button class="btn shp" data-ps="${esc(p.id)}"><b>${esc(padTitle(p).slice(0,50))}</b><span class="small">${esc(m[1]+(at?'…':'')+m[0].slice(at,at+140).trim())}</span><span class="small muted">${esc(padWhen(p))}</span></button>`}).join(''):'<div class="empty">No pad matches.</div>'}
-function openPad(id,focus){if($('#pq').value||!$('#pqRow').classList.contains('hide'))padSrchOff();P.id=id;ls.set('padid',id);const p=padGet(id);$('#pText').value=p.text;padTabs();padPhotos();padStat();$('#pTabs [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});if(focus){const t=$('#pText');t.focus({preventScroll:true});t.setSelectionRange(t.value.length,t.value.length)}}
+/* each pad opens where it was left */
+let padScr=ls.get('padscr',{}),scrT;
+$('#pScroll').addEventListener('scroll',e=>{if(!P.id||S.view!=='pad'||e.target.offsetParent===null)return;padScr[P.id]=Math.round(e.target.scrollTop);clearTimeout(scrT);scrT=setTimeout(()=>{const ids=new Set(padAll().map(p=>p.id));for(const k in padScr)if(!ids.has(k))delete padScr[k];ls.set('padscr',padScr)},300)});
+function openPad(id,focus){const top=padScr[id]||0;if($('#pq').value||!$('#pqRow').classList.contains('hide'))padSrchOff();P.id=id;ls.set('padid',id);const p=padGet(id);$('#pText').value=p.text;padTabs();padPhotos();padStat();$('#pScroll').scrollTop=top;$('#pTabs [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});if(focus){const t=$('#pText');t.focus({preventScroll:true});t.setSelectionRange(t.value.length,t.value.length)}}
 function renderPad(focus){let id=P.id||ls.get('padid','');if(!id||!padGet(id))id=padAll()[0]?.id;if(!id){const p=padNew();p.auto=1;padPut(p);id=p.id}openPad(id,focus)}
-async function padPhotos(){const id=P.id,p=padGet(id),box=$('#pPhotos');if(!p)return;
+/* the photos below the text, and small ones in the bar for when those are out of sight */
+async function padPhotos(){const id=P.id,p=padGet(id),box=$('#pPhotos'),th=$('#pThumbs');if(!p)return;const more=th.childElementCount&&th.dataset.id===id&&p.photos.length>th.childElementCount;th.dataset.id=id;
+ th.innerHTML=p.photos.map(x=>`<button class="pth" data-pv="${x.n}" aria-label="Open photo ${x.n}"></button>`).join('');if(more)th.scrollLeft=1e6;box.classList.toggle('hide',!p.photos.length);
  box.innerHTML=p.photos.map(x=>`<div class="pcard" data-ph="${x.n}"><button class="pimg" data-pv="${x.n}" aria-label="Open photo ${x.n}"><span>…</span></button><div class="pmeta"><div class="row" style="flex-wrap:nowrap"><button class="chipb" data-pi="${x.n}" title="Add [Photo ${x.n}] to the text">Photo ${x.n}</button><span class="grow"></span><button class="pdel" data-pd="${x.n}" aria-label="Remove photo ${x.n}">×</button></div><textarea rows="2" data-pc="${x.n}" placeholder="Describe this photo…" aria-label="Description of photo ${x.n}">\n${esc(x.cap)}</textarea></div></div>`).join('');
- for(const x of p.photos){const b=await phGet(id,x.n).catch(()=>null);if(P.id!==id)return;const el=box.querySelector(`[data-pv="${x.n}"]`);if(!el)continue;if(!b){el.innerHTML='<span>Not on this device yet</span>';continue}const im=new Image();im.alt=x.cap||'Photo '+x.n;im.src=padUrl(id,x.n,b);el.replaceChildren(im)}}
+ for(const x of p.photos){const b=await phGet(id,x.n).catch(()=>null);if(P.id!==id)return;const el=box.querySelector(`[data-pv="${x.n}"]`);if(!el)continue;if(!b){el.innerHTML='<span>Not on this device yet</span>';continue}const im=new Image();im.alt=x.cap||'Photo '+x.n;im.src=padUrl(id,x.n,b);el.replaceChildren(im);const t=th.querySelector(`[data-pv="${x.n}"]`);if(t){const i2=new Image();i2.alt='';i2.src=im.src;t.replaceChildren(i2)}}}
+new IntersectionObserver(([e])=>$('#pThumbs').classList.toggle('seen',e.isIntersecting),{root:$('#pScroll'),rootMargin:'0px 0px -24px 0px'}).observe($('#pPhotos'));
+$('#pThumbs').addEventListener('click',e=>{const b=e.target.closest('[data-pv]');if(b)viewPhoto(+b.dataset.pv)});
 async function shrink(file){let bm;try{bm=await createImageBitmap(file,{imageOrientation:'from-image'})}catch{throw new Error('This photo type cannot be read here.')}
  const k=Math.min(1,2200/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(bm.width*k));c.height=Math.max(1,Math.round(bm.height*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0,c.width,c.height);bm.close();
  return new Promise((r,j)=>c.toBlob(b=>b?r(b):j(new Error('The photo could not be saved.')),'image/jpeg',.86))}
@@ -760,7 +768,7 @@ function insertAt(s){const t=$('#pText'),a=t.selectionStart,b=t.selectionEnd,v=t
 /* photo zoom: pinch, tap, Ctrl + wheel or the buttons; one finger moves the photo */
 function zoomPhoto(box,im,btns){let k=1,base=0,pin=null;
  const to=(nk,cx,cy)=>{if(!base)base=im.getBoundingClientRect().width;if(!base)return;nk=Math.min(8,Math.max(1,nk));const b=box.getBoundingClientRect(),r=im.getBoundingClientRect();cx??=b.left+b.width/2;cy??=b.top+b.height/2;const fx=(cx-r.left)/r.width,fy=(cy-r.top)/r.height;
-  k=nk;im.style.maxWidth=k>1?'none':'';im.style.width=k>1?base*k+'px':'';if(k===1)base=0;const c=box.getBoundingClientRect(),q=im.getBoundingClientRect();box.scrollLeft+=q.left+fx*q.width-Math.min(c.right,Math.max(c.left,cx));box.scrollTop+=q.top+fy*q.height-Math.min(c.bottom,Math.max(c.top,cy));im.style.cursor=k>1?'zoom-out':'zoom-in';btns[0].disabled=k<=1;btns[1].disabled=k>=8};
+  k=nk;box.classList.toggle('z',k>1);im.style.maxWidth=k>1?'none':'';im.style.width=k>1?base*k+'px':'';if(k===1)base=0;const c=box.getBoundingClientRect(),q=im.getBoundingClientRect();box.scrollLeft+=q.left+fx*q.width-Math.min(c.right,Math.max(c.left,cx));box.scrollTop+=q.top+fy*q.height-Math.min(c.bottom,Math.max(c.top,cy));im.style.cursor=k>1?'zoom-out':'zoom-in';btns[0].disabled=k<=1;btns[1].disabled=k>=8};
  const two=e=>{const [a,b]=e.touches;return {d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2}};
  box.addEventListener('touchstart',e=>{if(e.touches.length===2){e.preventDefault();pin={d:two(e).d||1,k}}},{passive:false});
  box.addEventListener('touchmove',e=>{if(pin&&e.touches.length===2){e.preventDefault();const t=two(e);to(pin.k*t.d/pin.d,t.x,t.y)}},{passive:false});
@@ -768,7 +776,9 @@ function zoomPhoto(box,im,btns){let k=1,base=0,pin=null;
  box.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();to(k*Math.exp(-e.deltaY/300),e.clientX,e.clientY)}},{passive:false});
  im.addEventListener('click',e=>to(k>1?1:3,e.clientX,e.clientY));btns[0].onclick=()=>to(k/1.6);btns[1].onclick=()=>to(k*1.6);btns[0].disabled=true;im.style.cursor='zoom-in'}
 async function viewPhoto(n){const id=P.id,p=padGet(id),x=p?.photos.find(y=>y.n===n);if(!x){toast(`Photo ${n} was removed`);return}const b=await phGet(id,n);if(!b){toast('This photo is not on this device yet. Connect to load it.');return}
- sheet(`<div class="pfull"></div>${x.cap.trim()?`<div class="pdesc">${esc(x.cap.trim())}</div>`:''}<div class="row" style="margin-top:12px"><span class="grow small muted">Photo ${n}</span><button class="ib" id="pzO" aria-label="Zoom out">−</button><button class="ib" id="pzI" aria-label="Zoom in">+</button><button class="btn pri" data-close>Close</button></div>`);const im=new Image();im.alt=x.cap||'Photo '+n;im.src=padUrl(id,n,b);$('#sheet .pfull').append(im);zoomPhoto($('#sheet .pfull'),im,[$('#pzO'),$('#pzI')])}
+ sheet(`<div class="pfull"></div><textarea id="pvCap" rows="2" placeholder="Describe this photo…" aria-label="Description of photo ${n}">\n${esc(x.cap)}</textarea><div class="row" style="margin-top:12px"><span class="grow small muted">Photo ${n}</span><button class="ib" id="pzO" aria-label="Zoom out">−</button><button class="ib" id="pzI" aria-label="Zoom in">+</button><button class="btn pri" data-close>Close</button></div>`);const im=new Image();im.alt=x.cap||'Photo '+n;im.src=padUrl(id,n,b);$('#sheet .pfull').append(im);zoomPhoto($('#sheet .pfull'),im,[$('#pzO'),$('#pzI')]);
+ /* saved as it is typed, like the list below the pad */
+ $('#pvCap').oninput=e=>{const v=e.target.value;padEdit(id,q=>{const y=q.photos.find(z=>z.n===n);if(y)y.cap=v});if(P.id===id){const c=$(`#pPhotos [data-pc="${n}"]`);if(c)c.value=v}}}
 $('#pPhotos').addEventListener('click',e=>{const g=k=>e.target.closest(`[data-${k}]`);let b;
  if(b=g('pv'))viewPhoto(+b.dataset.pv);else if(b=g('pi'))insertAt(`[Photo ${b.dataset.pi}]`);
  else if(b=g('pd')){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Remove?';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';b.textContent='×'}},3500);return}
@@ -880,11 +890,11 @@ window.addEventListener('pagehide',()=>{if(P.undo)endUndo()});
 const TITLES={pad:'Pad',tasks:'Tasks',notes:'Notes',long:'Notes',docs:'Notes',health:'Health'},NAVG={long:'notes',docs:'notes'};
 const NTABS=[['notes','Quick'],['long','Long'],['perm','Permanent'],['about','About me']];
 function renderNTabs(h){const on=k=>k===h||(h==='docs'&&k===S.docTab);$('#nTabs').innerHTML=NTABS.map(([k,l])=>`<button data-go="${k}" aria-pressed="${on(k)}">${l}</button>`).join('');$('#nTabs').classList.toggle('hide',!['notes','long','docs'].includes(h))}
-function route(){let h=(location.hash||'').slice(1);S.hash=h;let focus=false;if(h==='note'){h='notes';focus=true}if(h==='shop'){S.tab='shop';h='tasks'}if(h==='perm'||h==='about'){S.docTab=h;h='docs'}let np=false;if(h==='newpad'){h='pad';np=true}if(!TITLES[h])h='pad';S.view=h;renderNTabs(h);
+function route(){let h=(location.hash||'').slice(1);S.hash=h;let focus=false;if(h==='note'){h='notes';focus=true}if(h==='shop'){S.tab='shop';h='tasks'}if(h==='perm'||h==='about'){S.docTab=h;h='docs'}let np=false;if(h==='newpad'){h='pad';np=true}if(!TITLES[h])h='pad';S.view=h;document.body.classList.toggle('vpad',h==='pad');renderNTabs(h);
  $$('.view').forEach(v=>v.classList.toggle('hide',v.id!=='v-'+h));$$('.nav button').forEach(b=>{if(b.dataset.v===(NAVG[h]||h))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
  $('#vtitle').textContent=TITLES[h];srchSync();
  if(h==='notes'){if(!S.notes)loadNotes();else renderNotes();if(focus)setTimeout(()=>{const t=$('#noteText');t.focus();t.setSelectionRange(t.value.length,t.value.length)},80)}
- if(h==='docs')loadDoc(!S.docs[S.docTab]);if(h==='long'&&!S.longFiles)loadLong();if(h==='tasks'){renderTasksAll();grow()}if(h==='pad'){np?newPad():renderPad(true);if(Date.now()-(P.last||0)>20e3)syncPads()}if(h==='health'){renderHealth();if(!H.loaded)loadHealth()}}
+ if(h==='docs')loadDoc(!S.docs[S.docTab]);if(h==='long'&&!S.longFiles)loadLong();if(h==='tasks'){renderTasksAll();grow()}if(h==='pad'){np?newPad():renderPad();if(Date.now()-(P.last||0)>20e3)syncPads()}if(h==='health'){renderHealth();if(!H.loaded)loadHealth()}}
 $$('.nav button').forEach(b=>b.onclick=()=>{const same=(NAVG[S.view]||S.view)===b.dataset.v;go(b.dataset.v);if(same||Date.now()-S.lastLoad>20e3)setTimeout(()=>refreshView(true),0)});
 window.addEventListener('hashchange',()=>{if(location.hash.slice(1)!==S.hash)route()});
 function refreshView(quiet){loadTasks(quiet);syncPads();if(editing())return;if(S.view==='notes')loadNotes();if(S.view==='docs')loadDoc(true);if(S.view==='long')S.longId?openLong(S.longId):loadLong();if(S.view==='health')loadHealth(quiet)}
@@ -911,7 +921,7 @@ function layers(){const L=[],v=S.view,add=(close,dirty)=>L.push({close,dirty});
  if(v==='tasks'&&!$('#fPanel').classList.contains('hide'))add(()=>$('#fBtn').onclick());
  if(SROW[v]&&!$('#'+SROW[v]).classList.contains('hide'))add(()=>{if(v==='pad')return padSrchOff();$('#'+SIN[v]).value='';$('#'+SROW[v]).classList.add('hide');srchSync();v==='notes'?renderNotes():loadDoc(false)});
  const ed=openEd();if(ed)add(()=>ed.querySelector('[data-a=x]').click(),()=>[...ed.querySelectorAll('textarea')].some(t=>t.value!==t.defaultValue));
- if(!$('#ov').classList.contains('hide'))add(closeSheet,()=>!$('#rpGo')&&sheetVals()!==sheet0);
+ if(!$('#ov').classList.contains('hide'))add(closeSheet,()=>!$('#rpGo')&&!$('#pvCap')&&sheetVals()!==sheet0);
  return L}
 const bk={wait:false,armed:0,due:false};
 /* wait: a history step made here, not by the person, is on its way */
@@ -938,11 +948,25 @@ function restoreDrafts(){const d=ls.get('drafts',null);if(!d)return;$('#nlText')
 /* a health box saves when it is left: leaving the app counts too */
 document.addEventListener('visibilitychange',()=>{const i=document.activeElement;if(document.visibilityState==='hidden'&&i?.matches?.('#hForm [data-hi]')&&(habOf(H.day)?.[i.dataset.hi]||'')!==i.value.trim())setHab(H.day,{[i.dataset.hi]:i.value.trim()},true)});
 
+/* ---------- phone keyboard ---------- */
+/* a keyboard that covers the page: the pad and open boxes take only the part that is still visible */
+const vv=window.visualViewport;let kbWas=false;
+function vvSync(){if(!vv||vv.scale>1.05)return;const kb=innerHeight-vv.height>120&&!!document.activeElement?.matches('input,textarea,select'),st=document.documentElement.style;
+ st.setProperty('--vvh',Math.round(vv.height)+'px');st.setProperty('--vtop',Math.round(vv.offsetTop)+'px');document.body.classList.toggle('kb',kb);if(kb&&!kbWas)setTimeout(seeCaret,60);kbWas=kb}
+/* the line being written may end up under the edge when the pad gets shorter */
+function seeCaret(){const a=document.activeElement,box=$('#pScroll');if(a!==$('#pText')){if(box.contains(a)||$('#sheet').contains(a))a.scrollIntoView({block:'nearest'});return}
+ const m=document.createElement('div'),c=getComputedStyle(a);m.style.cssText=`position:absolute;visibility:hidden;left:0;top:0;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;width:${a.clientWidth}px;padding:${c.padding};font:${c.font};line-height:${c.lineHeight}`;
+ m.textContent=a.value.slice(0,a.selectionEnd)+'\u200b';document.body.append(m);const y=a.offsetTop+m.offsetHeight-parseFloat(c.paddingBottom),lh=parseFloat(c.lineHeight);m.remove();
+ if(y>box.scrollTop+box.clientHeight-10)box.scrollTop=y-box.clientHeight+14;else if(y-lh<box.scrollTop)box.scrollTop=Math.max(0,y-lh*2)}
+$('#pText').addEventListener('input',()=>requestAnimationFrame(seeCaret));
+if(vv){vv.addEventListener('resize',vvSync);vv.addEventListener('scroll',vvSync)}
+document.addEventListener('focusout',()=>setTimeout(vvSync,50));
+
 /* ---------- refresh loop ---------- */
 const editing=()=>!!document.querySelector('#notesList .ed,.pedit');
 setInterval(()=>{connUI();const vis=document.visibilityState==='visible',age=Date.now()-S.lastLoad;if(vis&&age>60e3&&T.get()){loadTasks(true);syncPads();if(S.view==='notes'&&!editing())loadNotes()}},30e3);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){connUI();if(document.visibilityState==='visible')takeShared();if(T.get()&&Date.now()-S.lastLoad>20e3){loadTasks(true);syncPads();if(S.view==='notes'&&!editing())loadNotes();if(S.view==='health'&&H.loaded)loadHealth(true)}}});
-window.addEventListener('online',()=>{connUI();loadGis().catch(()=>{});loadTasks(true);syncPads()});window.addEventListener('offline',connUI);
+window.addEventListener('online',()=>{connUI();loadGis().catch(()=>{});loadTasks(true);syncPads()});window.addEventListener('offline',()=>{connUI();padStat()});
 
 /* ---------- boot ---------- */
 S.tab=ls.get('tab','open');H.tab=ls.get('htab','today');if(!['today','gym','progress'].includes(H.tab))H.tab='today';if(!TABS.some(([k])=>k===S.tab))S.tab='open';$('#noteText').value=ss.get();restoreDrafts();$('#noteDate').textContent=lbl(qToday());

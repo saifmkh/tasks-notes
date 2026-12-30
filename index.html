@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en" data-v="14">
+<html lang="en" data-v="15">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <title>Tasks and Notes</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' https://*.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -77,6 +77,7 @@ main{padding:14px max(4vw,14px) 16px;max-width:1100px;width:100%;margin:0 auto}
  <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4L19 7"/></svg></div>
  <h1 id="vtitle">Tasks</h1>
  <button id="refreshBtn" class="syncb" title="Connecting…" aria-label="Refresh"><span id="sync" class="sdot busy"></span></button>
+ <span class="small muted" id="pStat" role="status"></span>
  <span class="grow"></span>
  <button id="srchBtn" class="ib" title="Search" aria-label="Search" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
  <a id="docBtn" class="ib" target="_blank" rel="noopener" href="#" title="Open in Google" aria-label="Open in Google"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg></a>
@@ -117,23 +118,36 @@ label.f,div.f{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mu
 <!-- SCRATCH PAD -->
 <section id="v-pad" class="view hide">
 <style>
-.pwrap{background:var(--panel);border:1px solid var(--line);border-radius:16px;margin-top:8px}
+/* the pad fills the screen and only its text scrolls: the pads stay above it, the bar below it */
+body.vpad .app{height:100dvh;min-height:0;grid-template-rows:auto minmax(0,1fr);align-content:stretch}
+body.vpad main{display:flex;flex-direction:column;min-height:0;overflow:auto;padding-bottom:10px}
+body.vpad main>.conn,body.vpad main>.banner{flex:none}
+body.vpad #v-pad{flex:1;min-height:0;display:flex;flex-direction:column}
+body.vpad.kb .app{position:fixed;left:0;right:0;top:var(--vtop,0);height:var(--vvh,100dvh);padding-bottom:0}
+body.kb .overlay{top:var(--vtop,0);bottom:auto;height:var(--vvh,100dvh)}body.kb .sheet{max-height:100%}
+.pwrap{flex:1;min-height:130px;display:flex;flex-direction:column;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:16px;margin-top:8px}
 .pwrap:focus-within{border-color:var(--brand2)}
-.pbar{position:sticky;bottom:calc(59px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:2px;padding:2px 6px;background:var(--panel);border-top:1px solid var(--line);border-radius:0 0 15px 15px}
-.pbar .small{flex:1;min-width:0;text-align:center}.pbar .ok::before{content:"✓ "}
-.pbar .ib{width:44px;height:44px;border:0;background:none}
-@media(min-width:900px){.pbar{bottom:0}}
-#v-pad.srch>.tabrow,#v-pad.srch>.pwrap,#v-pad.srch>#pPhotos{display:none}
-#pText{display:block;width:100%;min-height:44vh;field-sizing:content;resize:none;font-size:17px;line-height:1.55;padding:14px;border:0;background:none;border-radius:16px 16px 0 0}
+#pScroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;position:relative}
+.pbar{flex:none;display:flex;align-items:center;gap:2px;padding:2px 6px;border-top:1px solid var(--line)}
+.pbar .ib{width:44px;height:44px;border:0;background:none;flex:none}
+#pThumbs{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:0 4px;transition:opacity .15s}
+#pThumbs.seen{opacity:0;visibility:hidden}
+.pth{flex:none;width:36px;height:36px;padding:0;border:0;border-radius:8px;overflow:hidden;background:var(--soft2)}.pth img{width:36px;height:36px;object-fit:cover;display:block}
+#pStat{display:none;cursor:pointer;margin-left:-6px;white-space:nowrap}body.vpad #pStat{display:block}
+body.vpad .syncb[data-pad] .sdot{background:#3aa76d;animation:none}body.vpad .syncb[data-pad=busy] .sdot{background:var(--brand2);animation:pulse 1s infinite alternate}body.vpad .syncb[data-pad=off] .sdot{background:#c98a12}body.vpad .syncb[data-pad=err] .sdot{background:var(--p1)}
+#v-pad.srch>.tabrow,#v-pad.srch>.pwrap{display:none}#v-pad.srch>#pRes{overflow:auto;align-content:start}
+#pText{display:block;width:100%;flex:1 0 auto;min-height:44vh;resize:none;font-size:17px;line-height:1.55;padding:14px;border:0;background:none;border-radius:0}
+@supports(field-sizing:content){#pText{field-sizing:content;min-height:120px;overflow:hidden}}
 #pText:focus-visible{outline:0}
-#pPhotos{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));margin-top:10px}
+#pPhotos{flex:none;display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));padding:4px 10px 10px}
 .pcard{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px}
 .pimg{width:92px;height:92px;border:0;padding:0;border-radius:10px;overflow:hidden;background:var(--soft2);display:grid;place-items:center;font-size:12px;color:var(--muted)}
 .pimg img{width:92px;height:92px;object-fit:cover;display:block}
 .pmeta{display:grid;gap:4px;align-content:start}
 .pmeta textarea{min-height:68px;max-height:50vh;field-sizing:content;padding:8px 12px;line-height:1.45}
 @supports(field-sizing:content){.pmeta textarea{resize:none}}
-.pdesc{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;max-height:30vh;overflow:auto}
+#pvCap{margin-top:12px;min-height:60px;max-height:26vh}@supports(field-sizing:content){#pvCap{field-sizing:content;resize:none}}
+body.kb .pfull{max-height:max(90px,calc(var(--vvh) - 230px))}body.kb .pfull:not(.z) img{max-height:max(90px,calc(var(--vvh) - 230px));width:auto}
 .chipb{border:0;border-radius:99px;background:var(--soft);color:var(--acc);font-weight:700;font-size:14px;padding:6px 14px;min-height:40px}
 .pdel{border:0;background:none;color:var(--muted);min-width:40px;min-height:40px;font-size:17px;font-weight:600}
 .pdel[data-sure="1"]{color:var(--p1);font-size:14px}
@@ -144,13 +158,13 @@ label.f,div.f{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mu
 <div class="tabrow"><div class="tabs" id="pTabs" aria-label="Pads"></div><button class="ib" id="pNew" aria-label="New pad" title="New pad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
 <input type="file" id="pCamIn" accept="image/*" capture="environment" hidden><input type="file" id="pGalIn" accept="image/*" multiple hidden>
 <div class="pwrap">
-<textarea id="pText" placeholder="Write anything…" aria-label="Scratch pad"></textarea>
+<div id="pScroll"><textarea id="pText" placeholder="Write anything…" aria-label="Scratch pad"></textarea>
+<div id="pPhotos"></div></div>
 <div class="pbar"><button class="ib" id="pCam" aria-label="Take a photo" title="Take a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
 <button class="ib" id="pGal" aria-label="Add photos" title="Add photos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3 2.5 4-4 4.5 4"/></svg></button>
-<span class="small muted" id="pStat" role="status"></span>
+<div id="pThumbs" aria-label="Photos in this pad"></div>
 <button class="ib" data-m="pad" data-mv="" aria-label="More options for this pad" title="More options" style="font-size:20px;font-weight:700">⋮</button></div>
 </div>
-<div id="pPhotos"></div>
 </section>
 
 <!-- TASKS -->
@@ -438,6 +452,6 @@ button.set:hover{border-color:var(--brand2)}
 <div id="ov" class="overlay hide"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div id="toast" class="toast hide" role="status"></div>
 
-<script src="app.js?v=14" defer></script>
+<script src="app.js?v=15" defer></script>
 </body>
 </html>
