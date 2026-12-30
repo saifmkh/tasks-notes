@@ -1,6 +1,6 @@
 /* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
    If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
-const APPV='10';
+const APPV='11';
 if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
  if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
@@ -60,7 +60,7 @@ async function signIn(){
    except while typing, in an open sheet, or on buttons that need the screen to themselves. At most one try every 5 minutes. */
 const canAuto=()=>!signing&&online()&&!T.get()&&!!ls.get('hint','')&&!!window.google?.accounts?.oauth2&&Date.now()-autoAt>3e5;
 document.addEventListener('click',e=>{if(!e.isTrusted||!canAuto()||!(e.target instanceof Element))return;
- if(e.target.closest('input,textarea,select,label,a,summary,#pCam,#pGal,#pCopy,#pShare,#pPhotos,#toast,#connBtn,#refreshBtn')||document.activeElement?.matches('input,textarea,select')||!$('#ov').classList.contains('hide'))return;
+ if(e.target.closest('input,textarea,select,label,a,summary,#pCam,#pGal,[data-ns],#pPhotos,#toast,#connBtn,#refreshBtn')||document.activeElement?.matches('input,textarea,select')||!$('#ov').classList.contains('hide'))return;
  autoAt=Date.now();signIn()});
 /* a read or save started by the same tap waits for the renewal instead of failing */
 async function getPass(){let t=T.get();if(t)return t;await sleep(0);if(signing)await Promise.race([signP,sleep(6e4)]);return T.get()}
@@ -281,10 +281,10 @@ function openEditor(t,pre){const isNew=!t;t=t||{row:null,task:'',status:'To do',
   $('#eDupl').onclick=()=>{const n=read();closeSheet();openEditor(null);setTimeout(()=>{$('#eTask').value=n.task;$('#ePri').value=n.priority;$('#eArea').value=n.area;$('#eLab').value=n.labels;$('#eProj').value=n.project;$('#eDet').value=n.details},0)}}
  if(isNew)setTimeout(()=>$('#eTask').focus(),50)}
 function sheet(html){$('#sheet').innerHTML=html;$('#ov').classList.remove('hide');$$('#sheet [data-close]').forEach(b=>b.onclick=closeSheet)}
-/* the menu of one item, opened by its ⋮ button or by press and hold (right-click on a computer). Items: [label, action, 'del' to ask twice] */
+/* the menu of one item, opened by its ⋮ button or by press and hold (right-click on a computer). Items: [label, action, 'del' to ask twice or 'ns' when the tap must not start a sign-in] */
 const MB=(k,v)=>`<button class="mb" data-m="${k}" data-mv="${esc(v)}" aria-label="More options">⋮</button>`;
-function menu(title,items,note=''){sheet(`<h2 class="mt">${esc(title)}</h2><div class="menu">${items.map(([l,,d],i)=>`<button data-mi="${i}"${d?' class="del"':''}>${esc(l)}</button>`).join('')}</div>${note?`<p class="small muted">${esc(note)}</p>`:''}<div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn" data-close>Close</button></div>`);
- $$('#sheet [data-mi]').forEach(b=>b.onclick=()=>{const [,f,d]=items[+b.dataset.mi];if(d&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to '+b.textContent.toLowerCase();return}closeSheet();f()})}
+function menu(title,items,note=''){sheet(`<h2 class="mt">${esc(title)}</h2><div class="menu">${items.map(([l,,d],i)=>`<button data-mi="${i}"${d==='del'?' class="del"':d?' data-ns':''}>${esc(l)}</button>`).join('')}</div>${note?`<p class="small muted">${esc(note)}</p>`:''}<div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn" data-close>Close</button></div>`);
+ $$('#sheet [data-mi]').forEach(b=>b.onclick=()=>{const [,f,d]=items[+b.dataset.mi];if(d==='del'&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to '+b.textContent.toLowerCase();return}closeSheet();f()})}
 const copyText=(t,done='Copied')=>{if(!t){toast('Nothing to copy');return}navigator.clipboard.writeText(t).then(()=>toast(done),()=>toast('Tap Copy to finish',{act:['Copy',()=>navigator.clipboard.writeText(t).then(()=>toast(done),()=>toast('Copying did not work here.',{err:1}))]}))};
 const MENUS={
  task(row){const t=S.tasks.find(x=>x.row==row);if(!t)return;const shop=isShop(t),tm=addDays(qToday(),1),it=[];
@@ -294,16 +294,16 @@ const MENUS={
   it.push(['Edit',()=>openEditor(t)]);menu(t.task,it)},
  note(i){const p=S.notes?.paras[+i];if(!p)return;const txt=showT(p.text).trim(),first=txt.split(NL)[0].trim();
   menu(first||'Note',[['Edit',()=>{const k=S.notes.paras.map((x,j)=>[x,j]).filter(([x])=>x.text===p.text).sort(([x],[y])=>Math.abs(x.start-p.start)-Math.abs(y.start-p.start))[0]?.[1];if(k>=0)editNote(k)}],
-   ['Copy',()=>copyText(txt)],
+   ['Copy',()=>copyText(txt),'ns'],
    ['Delete',async()=>{try{await delPara(NOTES,p);toast('Note deleted')}catch(e){toast(errText(e),{err:1})}loadNotes()},'del']])},
  long(id){const f=(S.longFiles||[]).find(x=>x.id===id),own=!!f?.isAppAuthorized,it=[];if(own)it.push(['Rename',()=>renameLong(f)]);
-  it.push(['Copy text',async()=>{try{copyText(String((await call(GDR,'read_file_content',{fileId:id}))?.fileContent||'').replace(/^\uFEFF/,'').replace(/\r\n/g,NL).trim())}catch(e){toast(errText(e),{err:1})}}],['Open in Google Docs',()=>window.open(gdoc(id),'_blank','noopener')]);
+  it.push(['Copy text',async()=>{try{copyText(String((await call(GDR,'read_file_content',{fileId:id}))?.fileContent||'').replace(/^\uFEFF/,'').replace(/\r\n/g,NL).trim())}catch(e){toast(errText(e),{err:1})}}],['Open in Google Docs',()=>window.open(gdoc(id),'_blank','noopener'),'ns']);
   if(own)it.push(['Delete',()=>binLong(f),'del']);
   menu(f?.title||$('#longTitle').textContent||'Long note',it,own?'':"This note wasn't made in this app, so rename or delete it in Google Docs.")},
  pad(id){const p=padGet(id);if(!p)return;if(P.id!==id)openPad(id);const it=[];
-  if(!padEmpty(p)){it.push(['Copy',()=>$('#pCopy').onclick()]);if(navigator.share)it.push(['Share',()=>$('#pShare').onclick()]);
+  if(!padEmpty(p)){it.push(['Copy',padCopy,'ns']);if(navigator.share)it.push(['Share',padShare,'ns']);
    if(padText(p))it.push(['Save as quick note',()=>{toNoteBox(padText(p));toast(p.photos.length?'Text only: photos stay in the pad. Check it, then tap Save note':'Check it, then tap Save note')}])}
-  it.push(['Clear',()=>$('#pClear').onclick()]);menu(padTitle(p).slice(0,60),it)}};
+  it.push(['Clear',padClear]);menu(padTitle(p).slice(0,60),it)}};
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-m]');if(b)MENUS[b.dataset.m](b.dataset.mv||P.id)});
 /* press and hold: the item's own ⋮ button says which menu; the tap that ends the hold does nothing.
    Timed here because browsers differ in what they report for a long press */
@@ -688,7 +688,9 @@ function padNew(text='',photos=[]){const now=Date.now(),q=qParts(),s=String(new 
 /* change one pad: always from the stored copy, so a sync running meanwhile is never overwritten */
 function padEdit(id,f){const p=padGet(id);if(!p)return null;f(p);delete p.auto;p.ed=Date.now();p.v++;p.dirty=true;padPut(p);padSoon();return p}
 function padSoon(ms=3000){clearTimeout(P.t);P.t=setTimeout(syncPads,ms);padStat()}
-function padStat(m){const el=$('#pStat'),p=padGet(P.id);if(!el||!p)return;el.textContent=m||(padEmpty(p)&&!p.rev?'':p.dirty?(P.sync?'Copying to Drive…':!online()?'Saved here · offline':!T.get()?'Saved here · connect to copy to Drive':'Saved here'):'Saved here and in Drive')}
+/* one or two words under the pad; the title says it in full, and a problem is shown in full */
+function padStat(m){const el=$('#pStat'),p=padGet(P.id);if(!el||!p)return;const [t,l]=m?[m,m]:padEmpty(p)&&!p.rev?['','']:!p.dirty?['Saved','Saved here and in Drive']:P.sync?['Syncing…','Copying to Drive…']:!online()?['Offline','Saved here · offline']:!T.get()?['Not synced','Saved here · connect to copy to Drive']:['Syncing…','Saved here, copying to Drive soon'];
+ if(el.textContent!==t)el.textContent=t;el.title=l;el.classList.toggle('ok',t==='Saved')}
 function padUrl(id,n,b){const k=phKey(id,n);if(P.urls.has(k))return P.urls.get(k);const u=URL.createObjectURL(b);P.urls.set(k,u);return u}
 function padUnUrl(id,n){const k=phKey(id,n),u=P.urls.get(k);if(u){URL.revokeObjectURL(u);P.urls.delete(k)}}
 function padTabs(){$('#pTabs').innerHTML=padAll().map(p=>`<button data-pad="${esc(p.id)}" aria-pressed="${p.id===P.id}">${esc(padTitle(p).slice(0,22))}</button>`).join('')}
@@ -722,14 +724,13 @@ for(const k of ['#pCamIn','#pGalIn'])$(k).addEventListener('change',async e=>{co
 $('#pText').addEventListener('paste',e=>{const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();addPhotos(P.id,fs)}});
 /* the whole pad as text: what was written, then the photo descriptions */
 const padText=p=>[p.text.trimEnd(),p.photos.filter(x=>x.cap.trim()).map(x=>`Photo ${x.n}: ${x.cap.trim()}`).join('\n')].filter(x=>x.trim()).join('\n\n');
-$('#pCopy').onclick=()=>{const p=padGet(P.id),t=p?padText(p):'';if(!t){toast('Nothing to copy');return}navigator.clipboard.writeText(t).then(()=>toast(p.photos.some(x=>x.cap.trim())?'Text and photo descriptions copied':'Text copied'),()=>{$('#pText').select();toast('Select the text and copy it.')})};
-$('#pShare').classList.toggle('hide',!navigator.share);
-$('#pShare').onclick=async()=>{const p=padGet(P.id);if(!p||padEmpty(p)){toast('Nothing to share');return}
+function padCopy(){const p=padGet(P.id),t=p?padText(p):'';if(!t){toast('Nothing to copy');return}navigator.clipboard.writeText(t).then(()=>toast(p.photos.some(x=>x.cap.trim())?'Text and photo descriptions copied':'Text copied'),()=>{$('#pText').select();toast('Select the text and copy it.')})}
+async function padShare(){const p=padGet(P.id);if(!p||padEmpty(p)){toast('Nothing to share');return}
  const files=[];for(const x of p.photos){const b=await phGet(p.id,x.n).catch(()=>null);if(b)files.push(new File([b],`Photo ${x.n}.jpg`,{type:'image/jpeg'}))}
  const d={title:padTitle(p)},t=padText(p),ok=files.length&&navigator.canShare?.({files});if(t)d.text=t;if(ok)d.files=files;const miss=p.photos.length-(ok?files.length:0);
  if(!t&&!ok){toast('The photos cannot be shared from this device.',{err:1});return}
  if(miss)toast(`${miss} photo${miss>1?'s':''} could not be included`);
- try{await navigator.share(d)}catch(e){if(e?.name!=='AbortError')toast('Sharing did not work here. Use Copy instead.',{err:1})}};
+ try{await navigator.share(d)}catch(e){if(e?.name!=='AbortError')toast('Sharing did not work here. Use Copy instead.',{err:1})}}
 function insertAt(s){const t=$('#pText'),a=t.selectionStart,b=t.selectionEnd,v=t.value,pre=a&&!/\s$/.test(v.slice(0,a))?' ':'';t.setRangeText(pre+s+(/^\s/.test(v.slice(b))?'':' '),a,b,'end');t.dispatchEvent(new Event('input'));t.focus()}
 /* photo zoom: pinch, tap, Ctrl + wheel or the buttons; one finger moves the photo */
 function zoomPhoto(box,im,btns){let k=1,base=0,pin=null;
@@ -754,9 +755,9 @@ $('#pPhotos').addEventListener('input',e=>{const i=e.target.closest('[data-pc]')
 /* clear: gone from this device and Drive, with a short Undo for a wrong tap */
 async function wipePad(p){for(const x of p.photos){padUnUrl(p.id,x.n);await phDel(p.id,x.n).catch(()=>{})}}
 function endUndo(){const u=P.undo;if(!u)return;P.undo=null;clearTimeout(u.t);wipePad(u.p);padSoon(100)}
-$('#pClear').onclick=()=>{endUndo();const p=padGet(P.id);if(!p)return;if(padEmpty(p)&&!p.rev){if(padAll().length>1){localStorage.removeItem(PD+p.id);P.id=null;renderPad()}return}
+function padClear(){endUndo();const p=padGet(P.id);if(!p)return;if(padEmpty(p)&&!p.rev){if(padAll().length>1){localStorage.removeItem(PD+p.id);P.id=null;renderPad()}return}
  ls.set('paddel',[...ls.get('paddel',[]),{id:p.id,at:Date.now()+5500,ph:p.photos.map(x=>x.n)}]);localStorage.removeItem(PD+p.id);P.id=null;renderPad();
- P.undo={p,t:setTimeout(endUndo,5500)};toast(p.file?'Pad cleared · its Drive copy goes to the bin':'Pad cleared',{undo:()=>{if(!P.undo||P.undo.p.id!==p.id)return;clearTimeout(P.undo.t);P.undo=null;ls.set('paddel',ls.get('paddel',[]).filter(x=>x.id!==p.id));padPut(p);openPad(p.id)},ms:5000})};
+ P.undo={p,t:setTimeout(endUndo,5500)};toast(p.file?'Pad cleared · its Drive copy goes to the bin':'Pad cleared',{undo:()=>{if(!P.undo||P.undo.p.id!==p.id)return;clearTimeout(P.undo.t);P.undo=null;ls.set('paddel',ls.get('paddel',[]).filter(x=>x.id!==p.id));padPut(p);openPad(p.id)},ms:5000})}
 
 /* ---------- pads in Drive ---------- */
 const dget=(u,o)=>gfetch(u,o||{},GDR);
