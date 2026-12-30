@@ -1,6 +1,6 @@
 /* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
    If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
-const APPV='5';
+const APPV='6';
 if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
  if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
@@ -17,7 +17,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem('tn:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('tn:'+k,JSON.stringify(v))}catch{}}};
 
 /* an unsaved note is kept only until the app closes, never stored on the device */
-const ss={get(){try{return sessionStorage.getItem('tn:draft')||''}catch{return ''}},set(v){try{sessionStorage.setItem('tn:draft',v)}catch{}}};
+/* the unsaved quick note, kept on the device until it is saved */
+const ss={get(){try{return localStorage.getItem('tn:draft')||sessionStorage.getItem('tn:draft')||''}catch{return ''}},set(v){try{sessionStorage.removeItem('tn:draft');v?localStorage.setItem('tn:draft',v):localStorage.removeItem('tn:draft')}catch{}}};
 
 /* ---------- Qatar time ---------- */
 function qParts(d=new Date()){const o={};for(const p of new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Qatar',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d))o[p.type]=p.value;return o}
@@ -438,8 +439,8 @@ async function appendDay(DOC,text){const body=noteBody(text);if(!body)return;con
  else{const intro=hi>0?d.paras[hi-1]:d.paras[0];const t='\n'+label+'\n'+body,s=intro.end,he=s+label.length+1;
   req=[{insertText:{location:{index:intro.end-1},text:t}},{updateParagraphStyle:{range:{startIndex:s,endIndex:he},paragraphStyle:{namedStyleType:'HEADING_2'},fields:'namedStyleType'}},{updateTextStyle:{range:{startIndex:s,endIndex:he-1},textStyle:{bold:true},fields:'bold'}},{createParagraphBullets:{range:{startIndex:he,endIndex:s+t.length},bulletPreset:'BULLET_DISC_CIRCLE_SQUARE'}}]}
  await docUpdate(DOC,req)}
-$('#saveNote').onclick=async()=>{const ta=$('#noteText'),txt=ta.value.trim(),b=$('#saveNote');if(!txt)return ta.focus();b.disabled=true;b.textContent='Saving…';
- try{await addNote(txt);ta.value='';ss.set('');toast(`Note saved under ${lbl(qToday())}`);loadNotes()}catch(e){toast(errText(e),{err:1})}finally{b.disabled=false;b.textContent='Save note'}};
+$('#saveNote').onclick=async()=>{const ta=$('#noteText'),raw=ta.value,txt=raw.trim(),b=$('#saveNote');if(!txt)return ta.focus();b.disabled=true;b.textContent='Saving…';
+ try{await addNote(txt);ta.value=ta.value.startsWith(raw)?ta.value.slice(raw.length).trim():ta.value;ss.set(ta.value);toast(`Note saved under ${lbl(qToday())}`);loadNotes()}catch(e){toast(errText(e),{err:1})}finally{b.disabled=false;b.textContent='Save note'}};
 $('#noteText').addEventListener('input',e=>ss.set(e.target.value));
 $('#noteText').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('#saveNote').click()}});
 /* ---------- Docs (permanent notes, about me) ---------- */
@@ -772,19 +773,24 @@ function syncPads(){clearTimeout(P.t);if(!online()||!T.get()){padStat();connUI()
   if(S.view==='pad'){if(!P.id||!padGet(P.id)){P.id=null;renderPad()}else{padTabs();if($('#pq').value)padSearch()}padStat(err&&!['offline','signin'].includes(err.code)?'Saved here · Drive copy failed: '+errText(err?.code?err:{message:err?.message,server:GDR}):'')}
   const wait=ls.get('paddel',[]).map(x=>x.at-Date.now()).filter(x=>x>0);if(P.again){P.again=false;padSoon(500)}else if(!err&&(padAll().some(p=>p.dirty&&(p.rev||!padEmpty(p)))||wait.length))padSoon(Math.max(3000,...wait))});padStat();return P.sync}
 /* ---------- things shared from other apps ---------- */
-/* what was shared stays in the store until a pad is chosen, so closing the app never loses it */
+/* what was shared stays in the store until a place is chosen, so closing the app never loses it */
 let shBusy=false;
 async function takeShared(){if(shBusy)return;const open=!$('#ov').classList.contains('hide');if(open&&!$('#shNew'))return;
  let keys,all;try{keys=await idb('shared','readonly',s=>s.getAllKeys());all=await idb('shared','readonly',s=>s.getAll())}catch{return}
  if(!all.length||shBusy)return;
- const pads=padAll().filter(p=>!padEmpty(p));if(!pads.length)return putShared(keys,all,null);
+ const pads=padAll().filter(p=>!padEmpty(p)),txt=all.map(sharedText).filter(Boolean).join('\n\n');
  const n=all.reduce((a,h)=>a+(h.files||[]).length,0),what=n?(n===1?'photo':`${n} photos`):'text';
  const last=p=>{const l=p.text.split('\n').map(x=>x.trim()).filter(Boolean);return l.length>1?'… '+l.at(-1).slice(0,60):''};
  document.activeElement?.blur?.();
- sheet(`<h2>Add the ${what} to…</h2><div class="shl"><button class="btn pri" id="shNew">New pad</button>${pads.map(p=>`<button class="btn shp" data-sh="${esc(p.id)}"><b>${esc(padTitle(p).slice(0,50))}</b><span class="small muted">${esc([padWhen(p),p.photos.length?`${p.photos.length} photo${p.photos.length>1?'s':''}`:'',last(p)].filter(Boolean).join(' · '))}</span></button>`).join('')}<button class="btn" id="shNo">Don't save it</button></div>`);
+ sheet(`<h2>Add the ${what} to…</h2><div class="shl">${txt?`<div class="shprev">${esc(txt.slice(0,300))}</div>`:''}<div class="shtop">${!n&&txt?`<button class="btn pri" id="shNote"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Quick note</button>`:''}<button class="btn pri" id="shNew"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>New pad</button></div>${pads.length?'<div class="small muted shor">Or add to a pad</div>':''}${pads.map(p=>`<button class="btn shp" data-sh="${esc(p.id)}"><b>${esc(padTitle(p).slice(0,50))}</b><span class="small muted">${esc([padWhen(p),p.photos.length?`${p.photos.length} photo${p.photos.length>1?'s':''}`:'',last(p)].filter(Boolean).join(' · '))}</span></button>`).join('')}<button class="btn" id="shNo">Don't save it</button></div>`);
  $('#shNew').onclick=()=>{closeSheet();putShared(keys,all,null)};
+ if($('#shNote'))$('#shNote').onclick=()=>{closeSheet();noteShared(keys,txt)};
  $$('#sheet [data-sh]').forEach(b=>b.onclick=()=>{closeSheet();putShared(keys,all,b.dataset.sh)});
  $('#shNo').onclick=async()=>{closeSheet();await dropShared(keys).catch(()=>{});toast('Not saved')}}
+function sharedText(h){let text=(h.text||'').trim(),title=(h.title||'').trim(),url=(h.url||'').trim();if((h.files||[]).length)title='';if(url&&text.includes(url))url='';if(title&&text.includes(title))title='';return [title,text,url].filter(Boolean).join('\n')}
+/* into the quick note box, to check before saving; below anything not saved yet, as a separate note */
+async function noteShared(keys,txt){if(shBusy)return;shBusy=true;try{const ta=$('#noteText'),a=ta.value.trimEnd();ta.value=(a?a+'\n\n':'')+txt;ss.set(ta.value);await dropShared(keys);if(location.hash==='#note')route();else location.hash='note';toast('Check it, then tap Save note')}
+ catch(e){toast('The shared item could not be added: '+(e?.message||'unknown error'),{err:1})}finally{shBusy=false}}
 const dropShared=keys=>idb('shared','readwrite',s=>{keys.forEach(k=>s.delete(k))});
 async function putShared(keys,all,to){if(shBusy)return;shBusy=true;try{
  let id=to&&padGet(to)?to:null;const old=!!id;if(!id)id=(padAll().find(padEmpty)||padNew()).id;P.id=id;ls.set('padid',id);

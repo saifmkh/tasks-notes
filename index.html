@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-v="5">
+<html lang="en" data-v="6">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -135,7 +135,7 @@ label.f{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
 .chipb{border:0;border-radius:99px;background:var(--soft);color:var(--acc);font-weight:700;font-size:14px;padding:6px 14px;min-height:40px}
 .pdel{border:0;background:none;color:var(--muted);min-width:40px;min-height:40px;font-size:17px;font-weight:600}
 .pdel[data-sure="1"]{color:var(--p1);font-size:14px}
-.shl{display:grid;gap:8px}.btn.shp{display:grid;justify-content:start;justify-items:start;gap:2px;text-align:left}.shp span{overflow-wrap:anywhere;font-weight:500}
+.shl{display:grid;gap:8px}.shtop{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.shor{margin-top:6px}.shprev{background:var(--soft2);border-radius:12px;padding:9px 12px;font-size:14px;color:var(--muted);white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}.btn.shp{display:grid;justify-content:start;justify-items:start;gap:2px;text-align:left}.shp span{overflow-wrap:anywhere;font-weight:500}
 .pfull{overflow:auto;max-height:60vh;border-radius:12px;background:#fff}.pfull img{display:block;max-width:100%;margin:auto}.pfull{overscroll-behavior:contain;touch-action:pan-x pan-y}
 </style>
 <div class="hide" id="pqRow" style="margin-bottom:10px"><input type="search" id="pq" placeholder="Search all pads" aria-label="Search all pads"></div><div id="pRes" class="shl"></div>
@@ -419,6 +419,6 @@ button.set:hover{border-color:var(--brand2)}
 <div id="ov" class="overlay hide"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div id="toast" class="toast hide" role="status"></div>
 
-<script src="app.js?v=5" defer></script>
+<script src="app.js?v=6" defer></script>
 </body>
 </html>

@@ -1,13 +1,13 @@
 // Keeps the app itself available offline. Google data is never cached here.
 // Other apps on this web address share the cache storage, so only this app's own caches are touched.
-const N = '5'; // the app version, the same as in index.html and app.js
+const N = '6'; // the app version, the same as in index.html and app.js
 const V = 'tasks-notes-v' + N;
 const SHELL = ['./', 'index.html', 'app.js?v=' + N, 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(ks => Promise.all(ks.filter(k => k.startsWith('tasks-notes-') && k !== V).map(k => caches.delete(k))))
   .then(() => self.clients.claim())));
-// Android's Share menu: keep what was shared, then open the app, which asks which pad to put it in.
+// Android's Share menu: keep what was shared, then open the app, which asks where to put it.
 function sharedDb() {
   return new Promise((res, rej) => {
     const r = indexedDB.open('tn-pads', 1);
