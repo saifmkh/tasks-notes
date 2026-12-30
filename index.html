@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-v="15">
+<html lang="en" data-v="16">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
@@ -40,7 +40,7 @@ a.btn{text-decoration:none;color:inherit}
 <style>
 .app{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;min-height:100vh;padding-bottom:calc(60px + env(safe-area-inset-bottom))}
 .top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) max(4vw,14px) 10px;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
-.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--brand2),var(--brand));display:grid;place-items:center;flex:none;box-shadow:0 3px 10px rgba(232,73,42,.3)}
+.logo{border:0;padding:0;cursor:pointer;width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,var(--brand2),var(--brand));display:grid;place-items:center;flex:none;box-shadow:0 3px 10px rgba(232,73,42,.3)}
 .top h1{font-size:18px;margin:0;font-weight:800;letter-spacing:-.01em;flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sdot{position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;border:2px solid var(--panel);display:none}
 .sdot.busy{display:block;background:var(--brand2);animation:pulse 1s infinite alternate}
@@ -74,7 +74,7 @@ main{padding:14px max(4vw,14px) 16px;max-width:1100px;width:100%;margin:0 auto}
 </style>
 <div class="app">
 <header class="top">
- <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4L19 7"/></svg></div>
+ <button class="logo" id="setBtn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><circle cx="12" cy="12" r="6.6"/><circle cx="12" cy="12" r="9" stroke-width="3" stroke-linecap="butt" stroke-dasharray="3.534 3.534" stroke-dashoffset="1.767"/></svg></button>
  <h1 id="vtitle">Tasks</h1>
  <button id="refreshBtn" class="syncb" title="Connecting…" aria-label="Refresh"><span id="sync" class="sdot busy"></span></button>
  <span class="small muted" id="pStat" role="status"></span>
@@ -136,9 +136,31 @@ body.kb .overlay{top:var(--vtop,0);bottom:auto;height:var(--vvh,100dvh)}body.kb 
 #pStat{display:none;cursor:pointer;margin-left:-6px;white-space:nowrap}body.vpad #pStat{display:block}
 body.vpad .syncb[data-pad] .sdot{background:#3aa76d;animation:none}body.vpad .syncb[data-pad=busy] .sdot{background:var(--brand2);animation:pulse 1s infinite alternate}body.vpad .syncb[data-pad=off] .sdot{background:#c98a12}body.vpad .syncb[data-pad=err] .sdot{background:var(--p1)}
 #v-pad.srch>.tabrow,#v-pad.srch>.pwrap{display:none}#v-pad.srch>#pRes{overflow:auto;align-content:start}
-#pText{display:block;width:100%;flex:1 0 auto;min-height:44vh;resize:none;font-size:17px;line-height:1.55;padding:14px;border:0;background:none;border-radius:0}
+#pText{display:block;width:100%;flex:1 0 auto;min-height:44vh;resize:none;line-height:1.55;padding:14px;border:0;background:none;border-radius:0}
 @supports(field-sizing:content){#pText{field-sizing:content;min-height:120px;overflow:hidden}}
-#pText:focus-visible{outline:0}
+#pText:focus-visible,#pRest textarea:focus-visible{outline:0}
+/* photos in the text */
+.pt{font-size:17px}body.tx-s .pt{font-size:15px}body.tx-l .pt{font-size:20px}
+#pRest{display:none}#pScroll.has #pRest{display:flex;flex:1 0 auto;flex-direction:column}
+#pScroll.has #pText{flex:none;min-height:0;padding-bottom:6px}
+#pRest .pt{display:block;width:100%;min-height:0;resize:none;overflow:hidden;field-sizing:content;line-height:1.55;padding:6px 14px;border:0;background:none;border-radius:0}
+#pRest .pt:last-child{flex:1 0 auto;min-height:90px;padding-bottom:14px}
+.pin{margin:2px 14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);overflow:hidden;flex:none}
+.pinp{display:grid;grid-template-columns:minmax(0,1fr) 40px;padding:8px 2px 0 10px}
+.pin .pimg{width:100%;height:120px;background:none;border-radius:0;justify-items:start}body.ph-m .pin .pimg{height:180px}
+.pin .pimg img{width:auto;max-width:100%;height:120px;object-fit:contain;object-position:left center;border-radius:8px}body.ph-m .pin .pimg img{height:180px}
+.pinb{display:grid;align-content:space-between;justify-items:center}.pinb .mb{display:grid;place-items:center;min-height:40px}
+.pin textarea{display:block;min-height:40px;resize:none;field-sizing:content;border:0;background:none;padding:8px 12px;font-size:15px;line-height:1.45;color:var(--ink);overflow:hidden}
+.pin:focus-within{border-color:var(--brand2)}
+.pth.on{opacity:.4}
+/* crop */
+#crop{display:grid;justify-items:center;padding:12px 16px;background:var(--soft2);border-radius:12px;user-select:none;-webkit-user-select:none}
+.cwrap{position:relative;line-height:0;overflow:visible}.cwrap canvas{display:block;max-width:100%;max-height:52vh}
+.cbox{position:absolute;border:2px solid #fff;outline:1px solid rgba(0,0,0,.55);touch-action:none;cursor:move;box-sizing:border-box}
+.cshade{position:absolute;box-shadow:0 0 0 3000px rgba(0,0,0,.5)}.cbox::before{content:"";position:absolute;inset:0;background:linear-gradient(#fff6,#fff6) 33.3% 0/1px 100% no-repeat,linear-gradient(#fff6,#fff6) 66.6% 0/1px 100% no-repeat,linear-gradient(#fff6,#fff6) 0 33.3%/100% 1px no-repeat,linear-gradient(#fff6,#fff6) 0 66.6%/100% 1px no-repeat}
+.cclip{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.ch{position:absolute;width:40px;height:40px;margin:-20px;touch-action:none}.ch::after{content:"";position:absolute;inset:12px;border-radius:50%;background:var(--brand);border:2px solid #fff}
+.ch.n,.ch.s{left:50%;cursor:ns-resize}.ch.e,.ch.w{top:50%;cursor:ew-resize}.ch.nw,.ch.n,.ch.ne{top:0}.ch.sw,.ch.s,.ch.se{top:100%}.ch.nw,.ch.w,.ch.sw{left:0}.ch.ne,.ch.e,.ch.se{left:100%}.ch.nw,.ch.se{cursor:nwse-resize}.ch.ne,.ch.sw{cursor:nesw-resize}
 #pPhotos{flex:none;display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));padding:4px 10px 10px}
 .pcard{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px}
 .pimg{width:92px;height:92px;border:0;padding:0;border-radius:10px;overflow:hidden;background:var(--soft2);display:grid;place-items:center;font-size:12px;color:var(--muted)}
@@ -158,13 +180,23 @@ body.kb .pfull{max-height:max(90px,calc(var(--vvh) - 230px))}body.kb .pfull:not(
 <div class="tabrow"><div class="tabs" id="pTabs" aria-label="Pads"></div><button class="ib" id="pNew" aria-label="New pad" title="New pad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
 <input type="file" id="pCamIn" accept="image/*" capture="environment" hidden><input type="file" id="pGalIn" accept="image/*" multiple hidden>
 <div class="pwrap">
-<div id="pScroll"><textarea id="pText" placeholder="Write anything…" aria-label="Scratch pad"></textarea>
+<div id="pScroll"><textarea id="pText" class="pt" placeholder="Write anything…" aria-label="Scratch pad"></textarea>
+<div id="pRest"></div>
 <div id="pPhotos"></div></div>
 <div class="pbar"><button class="ib" id="pCam" aria-label="Take a photo" title="Take a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
 <button class="ib" id="pGal" aria-label="Add photos" title="Add photos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3 2.5 4-4 4.5 4"/></svg></button>
 <div id="pThumbs" aria-label="Photos in this pad"></div>
 <button class="ib" data-m="pad" data-mv="" aria-label="More options for this pad" title="More options" style="font-size:20px;font-weight:700">⋮</button></div>
 </div>
+</section>
+
+<!-- SETTINGS -->
+<section id="v-settings" class="view hide">
+<style>
+.setr{display:grid;gap:8px;padding:12px 14px;border-top:1px solid var(--line);font-weight:600;font-size:15px}.setr:first-child{border-top:0}.setr .small{font-weight:400}
+.sgm{display:flex;gap:4px;background:var(--soft2);border-radius:12px;padding:4px}.sgm button{flex:1;min-height:42px;border:0;border-radius:9px;background:none;font-size:14px;font-weight:600;padding:6px 4px}.sgm button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+</style>
+<div id="setBody"></div>
 </section>
 
 <!-- TASKS -->
@@ -452,6 +484,6 @@ button.set:hover{border-color:var(--brand2)}
 <div id="ov" class="overlay hide"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div id="toast" class="toast hide" role="status"></div>
 
-<script src="app.js?v=15" defer></script>
+<script src="app.js?v=16" defer></script>
 </body>
 </html>

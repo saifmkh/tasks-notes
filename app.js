@@ -1,6 +1,6 @@
 /* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
    If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
-const APPV='15';
+const APPV='16';
 if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
  if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
@@ -17,8 +17,13 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem('tn:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('tn:'+k,JSON.stringify(v))}catch{}}};
 
+/* choices made on the Settings page, for this device only */
+const PREF0={photos:'in',size:'s',text:'n',open:'pad',theme:'auto',keep:'on'};let pref={...PREF0,...ls.get('pref',{})};
+function applyPref(){const b=document.body.classList,d=document.documentElement;b.toggle('ph-m',pref.size==='m');b.toggle('tx-s',pref.text==='s');b.toggle('tx-l',pref.text==='l');if(pref.theme==='auto')delete d.dataset.theme;else d.dataset.theme=pref.theme;
+ document.querySelectorAll('meta[name=theme-color]').forEach(m=>{m.content=pref.theme==='auto'?(m.media.includes('dark')?'#1c1310':'#fff6f0'):pref.theme==='dark'?'#1c1310':'#fff6f0'})}
+applyPref();
 /* the unsaved quick note, kept on the device until it is saved */
-const ss={get(){try{return localStorage.getItem('tn:draft')||sessionStorage.getItem('tn:draft')||''}catch{return ''}},set(v){try{sessionStorage.removeItem('tn:draft');v?localStorage.setItem('tn:draft',v):localStorage.removeItem('tn:draft')}catch{}}};
+const ss={get(){try{return localStorage.getItem('tn:draft')||sessionStorage.getItem('tn:draft')||''}catch{return ''}},set(v){try{sessionStorage.removeItem('tn:draft');v&&pref.keep==='on'?localStorage.setItem('tn:draft',v):localStorage.removeItem('tn:draft')}catch{}}};
 
 /* ---------- Qatar time ---------- */
 function qParts(d=new Date()){const o={};for(const p of new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Qatar',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d))o[p.type]=p.value;return o}
@@ -60,7 +65,7 @@ async function signIn(){
    except while typing, in an open sheet, or on buttons that need the screen to themselves. At most one try every 5 minutes. */
 const canAuto=()=>!signing&&online()&&!T.get()&&!!ls.get('hint','')&&!!window.google?.accounts?.oauth2&&Date.now()-autoAt>3e5;
 document.addEventListener('click',e=>{if(!e.isTrusted||!canAuto()||!(e.target instanceof Element))return;
- if(e.target.closest('input,textarea,select,label,a,summary,#pCam,#pGal,#longEdit,[data-ns],#pPhotos,#toast,#connBtn,#refreshBtn')||document.activeElement?.matches('input,textarea,select')||!$('#ov').classList.contains('hide'))return;
+ if(e.target.closest('input,textarea,select,label,a,summary,#pCam,#pGal,#longEdit,[data-ns],#pPhotos,#pRest,#pThumbs,#toast,#connBtn,#refreshBtn')||document.activeElement?.matches('input,textarea,select')||!$('#ov').classList.contains('hide'))return;
  autoAt=Date.now();signIn()});
 /* a read or save started by the same tap waits for the renewal instead of failing */
 async function getPass(){let t=T.get();if(t)return t;await sleep(0);if(signing)await Promise.race([signP,sleep(6e4)]);return T.get()}
@@ -299,10 +304,10 @@ function openEditor(t,pre){const isNew=!t;t=t||{row:null,task:'',status:'To do',
  if(isNew)setTimeout(()=>$('#eTask').focus(),50)}
 const sheetVals=()=>J($$('#sheet input,#sheet select,#sheet textarea').map(x=>x.value));let sheet0='';
 function sheet(html){$('#sheet').innerHTML=html;$('#ov').classList.remove('hide');sheet0=sheetVals();$$('#sheet [data-close]').forEach(b=>b.onclick=closeSheet)}
-/* the menu of one item, opened by its ⋮ button or by press and hold (right-click on a computer). Items: [label, action, 'del' to ask twice or 'ns' when the tap must not start a sign-in] */
+/* the menu of one item, opened by its ⋮ button or by press and hold (right-click on a computer). Items: [label, action, 'del' to ask twice, 'stay' to keep the menu open, or 'ns' when the tap must not start a sign-in] */
 const MB=(k,v)=>`<button class="mb" data-m="${k}" data-mv="${esc(v)}" aria-label="More options">⋮</button>`;
 function menu(title,items,note=''){sheet(`<h2 class="mt">${esc(title)}</h2><div class="menu">${items.map(([l,,d],i)=>`<button data-mi="${i}"${d==='del'?' class="del"':d?' data-ns':''}>${esc(l)}</button>`).join('')}</div>${note?`<p class="small muted">${esc(note)}</p>`:''}<div class="row" style="margin-top:12px"><span class="grow"></span><button class="btn" data-close>Close</button></div>`);
- $$('#sheet [data-mi]').forEach(b=>b.onclick=()=>{const [,f,d]=items[+b.dataset.mi];if(d==='del'&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to '+b.textContent.toLowerCase();return}closeSheet();f()})}
+ $$('#sheet [data-mi]').forEach(b=>b.onclick=()=>{const [,f,d]=items[+b.dataset.mi];if(d==='del'&&b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to '+b.textContent.toLowerCase();return}if(d==='stay'){f();return}closeSheet();f()})}
 const copyText=(t,done='Copied')=>{if(!t){toast('Nothing to copy');return}navigator.clipboard.writeText(t).then(()=>toast(done),()=>toast('Tap Copy to finish',{act:['Copy',()=>navigator.clipboard.writeText(t).then(()=>toast(done),()=>toast('Copying did not work here.',{err:1}))]}))};
 const MENUS={
  task(row){const t=S.tasks.find(x=>x.row==row);if(!t)return;const shop=isShop(t),tm=addDays(qToday(),1),it=[];
@@ -318,6 +323,7 @@ const MENUS={
   it.push(['Copy text',async()=>{try{copyText(String((await call(GDR,'read_file_content',{fileId:id}))?.fileContent||'').replace(/^\uFEFF/,'').replace(/\r\n/g,NL).trim())}catch(e){toast(errText(e),{err:1})}}],['Quick fix here',()=>quickFix(id)]);it.unshift(['Edit in Google Docs',()=>openGdoc(id),'ns']);
   if(own)it.push(['Delete',()=>binLong(f),'del']);
   menu(f?.title||$('#longTitle').textContent||'Long note',it,own?'':"This note wasn't made in this app, so rename or delete it in Google Drive.")},
+ photo(m){const n=+m,x=padGet(P.id)?.photos.find(y=>y.n===n);if(!x)return;menu(capLine(x.cap).slice(0,60)||'Photo',[['Open',()=>viewPhoto(n)],['Move up',()=>movePhoto(n,-1),'stay'],['Move down',()=>movePhoto(n,1),'stay'],['Crop or rotate',()=>cropPhoto(n),'ns'],...(navigator.share?[['Share',()=>sharePhoto(n),'ns']]:[]),['Remove',()=>removePhoto(n),'ns']])},
  pad(id){const p=padGet(id);if(!p)return;if(P.id!==id)openPad(id);const it=[];
   if(!padEmpty(p)){it.push(['Copy',padCopy,'ns']);if(navigator.share)it.push(['Share',padShare,'ns']);
    if(padText(p))it.push(['Save as quick note',()=>{toNoteBox(padText(p));toast(p.photos.length?'Text only: photos stay in the pad. Check it, then tap Save note':'Check it, then tap Save note')}])}
@@ -325,7 +331,7 @@ const MENUS={
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-m]');if(b)MENUS[b.dataset.m](b.dataset.mv||P.id)});
 /* press and hold: the item's own ⋮ button says which menu; the tap that ends the hold does nothing.
    Timed here because browsers differ in what they report for a long press */
-const holdEl=t=>{const el=t instanceof Element&&!t.closest('input,textarea,.mb')&&t.closest('.t,.si,.note,.lrow,#pTabs [data-pad]');return el&&(el.dataset.pad||el.dataset.h||el.querySelector('[data-m]'))?el:null};
+const holdEl=t=>{const el=t instanceof Element&&!t.closest('input,textarea,.mb')&&t.closest('.t,.si,.note,.lrow,.pin,#pTabs [data-pad]');return el&&(el.dataset.pad||el.dataset.h||el.querySelector('[data-m]'))?el:null};
 const holdMenu=el=>{getSelection()?.removeAllRanges();if(el.dataset.h){MENUS[el.dataset.h](el.dataset.hv);return}const b=el.querySelector('[data-m]');b?MENUS[b.dataset.m](b.dataset.mv):MENUS.pad(el.dataset.pad)};
 let held=false,hold=null;const holdOff=()=>{clearTimeout(hold?.t);hold=null};
 document.addEventListener('pointerdown',e=>{holdOff();held=false;if(e.pointerType==='mouse'||!e.isPrimary)return;const el=holdEl(e.target);if(!el)return;
@@ -732,29 +738,72 @@ let padScr=ls.get('padscr',{}),scrT;
 $('#pScroll').addEventListener('scroll',e=>{if(!P.id||S.view!=='pad'||e.target.offsetParent===null)return;padScr[P.id]=Math.round(e.target.scrollTop);clearTimeout(scrT);scrT=setTimeout(()=>{const ids=new Set(padAll().map(p=>p.id));for(const k in padScr)if(!ids.has(k))delete padScr[k];ls.set('padscr',padScr)},300)});
 function openPad(id,focus){const top=padScr[id]||0;if($('#pq').value||!$('#pqRow').classList.contains('hide'))padSrchOff();P.id=id;ls.set('padid',id);const p=padGet(id);$('#pText').value=p.text;padTabs();padPhotos();padStat();$('#pScroll').scrollTop=top;$('#pTabs [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});if(focus){const t=$('#pText');t.focus({preventScroll:true});t.setSelectionRange(t.value.length,t.value.length)}}
 function renderPad(focus){let id=P.id||ls.get('padid','');if(!id||!padGet(id))id=padAll()[0]?.id;if(!id){const p=padNew();p.auto=1;padPut(p);id=p.id}openPad(id,focus)}
-/* the photos below the text, and small ones in the bar for when those are out of sight */
-async function padPhotos(){const id=P.id,p=padGet(id),box=$('#pPhotos'),th=$('#pThumbs');if(!p)return;const more=th.childElementCount&&th.dataset.id===id&&p.photos.length>th.childElementCount;th.dataset.id=id;
- th.innerHTML=p.photos.map(x=>`<button class="pth" data-pv="${x.n}" aria-label="Open photo ${x.n}"></button>`).join('');if(more)th.scrollLeft=1e6;box.classList.toggle('hide',!p.photos.length);
- box.innerHTML=p.photos.map(x=>`<div class="pcard" data-ph="${x.n}"><button class="pimg" data-pv="${x.n}" aria-label="Open photo ${x.n}"><span>…</span></button><div class="pmeta"><div class="row" style="flex-wrap:nowrap"><button class="chipb" data-pi="${x.n}" title="Add [Photo ${x.n}] to the text">Photo ${x.n}</button><span class="grow"></span><button class="pdel" data-pd="${x.n}" aria-label="Remove photo ${x.n}">×</button></div><textarea rows="2" data-pc="${x.n}" placeholder="Describe this photo…" aria-label="Description of photo ${x.n}">\n${esc(x.cap)}</textarea></div></div>`).join('');
- for(const x of p.photos){const b=await phGet(id,x.n).catch(()=>null);if(P.id!==id)return;const el=box.querySelector(`[data-pv="${x.n}"]`);if(!el)continue;if(!b){el.innerHTML='<span>Not on this device yet</span>';continue}const im=new Image();im.alt=x.cap||'Photo '+x.n;im.src=padUrl(id,x.n,b);el.replaceChildren(im);const t=th.querySelector(`[data-pv="${x.n}"]`);if(t){const i2=new Image();i2.alt='';i2.src=im.src;t.replaceChildren(i2)}}}
+/* Photos sit in the text where their [Photo N] tag is, or at the end without one. On screen the text is then one box
+   before, between and after the photos; what is saved stays one text with tags, so both layouts read the same pad */
+const inl=()=>pref.photos==='in',tagOf=n=>`[Photo ${n}]`,ptAll=()=>[...$('#pScroll').querySelectorAll('.pt')];
+function padParts(p){const has=new Set(p.photos.map(x=>x.n)),segs=[],ns=[];let at=0;for(const m of p.text.matchAll(/\[Photo (\d+)\]/g)){const n=+m[1];if(!has.has(n)||ns.includes(n))continue;segs.push(p.text.slice(at,m.index));ns.push(n);at=m.index+m[0].length}
+ segs.push(p.text.slice(at));for(const x of p.photos)if(!ns.includes(x.n)){ns.push(x.n);segs.push('')}
+ return {segs:segs.map((t,i)=>{if(i<ns.length)t=t.replace(/\n$/,'');return i?t.replace(/^\n/,''):t}),ns}}
+const padJoin=(segs,ns)=>segs.flatMap((t,i)=>[...(t===''?[]:[t]),...(i<ns.length?[tagOf(ns[i])]:[])]).join('\n');
+const readText=()=>inl()?padJoin(ptAll().map(t=>t.value),$$('#pRest .pin').map(c=>+c.dataset.ph)):$('#pText').value;
+/* older browsers do not size a text box to its text by themselves */
+const fits=window.CSS?.supports?.('field-sizing','content'),fit=t=>{if(fits||!inl())return;t.style.height='auto';t.style.height=t.scrollHeight+'px'};
+function padBody(p){const on=inl()&&p.photos.length>0,{segs,ns}=on?padParts(p):{segs:[p.text],ns:[]},a=document.activeElement,old=ptAll(),k=old.indexOf(a),sel=k<0?0:a.selectionStart;
+ $('#pScroll').classList.toggle('has',on);if($('#pText').value!==segs[0])$('#pText').value=segs[0];$('#pText').placeholder=on?'':'Write anything…';
+ const cap=n=>p.photos.find(x=>x.n===n).cap;
+ $('#pRest').innerHTML=ns.map((n,i)=>`<figure class="pin" data-ph="${n}"><div class="pinp"><button class="pimg" data-pv="${n}" aria-label="Open photo ${n}"><span>…</span></button><div class="pinb"><button class="mb" data-m="photo" data-mv="${n}" aria-label="Photo options">⋮</button><button class="mb" data-pv="${n}" aria-label="Enlarge"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg></button></div></div><textarea rows="1" data-pc="${n}" placeholder="Add a caption" aria-label="Caption">\n${esc(cap(n))}</textarea></figure><textarea class="pt" rows="1" aria-label="Text after the photo">\n${esc(segs[i+1])}</textarea>`).join('');
+ if(!fits){ptAll().forEach(fit);$$('#pRest [data-pc]').forEach(fit)}
+ if(k>0||(k===0&&a!==document.activeElement)){const t=ptAll()[Math.min(k,segs.length-1)];t.focus({preventScroll:true});t.setSelectionRange(Math.min(sel,t.value.length),Math.min(sel,t.value.length))}}
+/* the photos, and small ones in the bar for those out of sight */
+async function padPhotos(){const id=P.id,p=padGet(id),box=$('#pPhotos'),th=$('#pThumbs');if(!p)return;const on=inl();padBody(p);const more=th.childElementCount&&th.dataset.id===id&&p.photos.length>th.childElementCount;th.dataset.id=id;
+ const inOrder=on?padParts(p).ns.map(n=>p.photos.find(x=>x.n===n)):p.photos;th.innerHTML=inOrder.map(x=>`<button class="pth" data-pv="${x.n}" aria-label="${on?'Go to':'Open'} photo ${x.n}"></button>`).join('');if(more)th.scrollLeft=1e6;box.classList.toggle('hide',on||!p.photos.length);
+ box.innerHTML=on?'':p.photos.map(x=>`<div class="pcard" data-ph="${x.n}"><button class="pimg" data-pv="${x.n}" aria-label="Open photo ${x.n}"><span>…</span></button><div class="pmeta"><div class="row" style="flex-wrap:nowrap"><button class="chipb" data-pi="${x.n}" title="Add [Photo ${x.n}] to the text">Photo ${x.n}</button><span class="grow"></span><button class="mb" data-m="photo" data-mv="${x.n}" aria-label="Photo options">⋮</button></div><textarea rows="2" data-pc="${x.n}" placeholder="Describe this photo…" aria-label="Description of photo ${x.n}">\n${esc(x.cap)}</textarea></div></div>`).join('');
+ pinSeen.disconnect();$$('#pRest .pin').forEach(c=>pinSeen.observe(c));
+ const show=(x,src)=>{const el=$('#pScroll').querySelector(`.pimg[data-pv="${x.n}"]`),t=th.querySelector(`[data-pv="${x.n}"]`);if(el){const im=new Image();im.alt=x.cap||'Photo '+x.n;im.src=src;el.replaceChildren(im)}if(t){const im=new Image();im.alt='';im.src=src;t.replaceChildren(im)}},rest=[];
+ for(const x of p.photos){const u=P.urls.get(phKey(id,x.n));u?show(x,u):rest.push(x)}
+ for(const x of rest){const b=await phGet(id,x.n).catch(()=>null);if(P.id!==id)return;if(!b){const el=$('#pScroll').querySelector(`.pimg[data-pv="${x.n}"]`);if(el)el.innerHTML='<span>Not on this device yet</span>';continue}show(x,padUrl(id,x.n,b))}}
+const pinSeen=new IntersectionObserver(es=>{for(const e of es)$(`#pThumbs [data-pv="${e.target.dataset.ph}"]`)?.classList.toggle('on',e.isIntersecting)},{root:$('#pScroll'),threshold:.4});
 new IntersectionObserver(([e])=>$('#pThumbs').classList.toggle('seen',e.isIntersecting),{root:$('#pScroll'),rootMargin:'0px 0px -24px 0px'}).observe($('#pPhotos'));
-$('#pThumbs').addEventListener('click',e=>{const b=e.target.closest('[data-pv]');if(b)viewPhoto(+b.dataset.pv)});
+const toPhoto=(n,how='smooth')=>$(`#pRest [data-ph="${n}"]`)?.scrollIntoView({block:'center',behavior:how});
+$('#pThumbs').addEventListener('click',e=>{const b=e.target.closest('[data-pv]');if(b)inl()?toPhoto(b.dataset.pv):viewPhoto(+b.dataset.pv)});
+/* one line at a time; past another photo when there is no text between them */
+function movePhoto(n,dir){let moved=false;const p=padEdit(P.id,q=>{const {segs,ns}=padParts(q),k=ns.indexOf(n);if(k<0)return;const up=dir<0,src=segs[up?k:k+1].split('\n'),i=up?src.findLastIndex(l=>l.trim()):src.findIndex(l=>l.trim());
+  if(i<0){const o=k+dir;if(o<0||o>=ns.length)return;[ns[k],ns[o]]=[ns[o],ns[k]]}
+  else if(up){const l=src.splice(i).join('\n');segs[k]=src.join('\n');segs[k+1]=l+(segs[k+1]?'\n'+segs[k+1]:'')}
+  else{const l=src.splice(0,i+1).join('\n');segs[k]=(segs[k]?segs[k]+'\n':'')+l;segs[k+1]=src.join('\n')}
+  q.text=padJoin(segs,ns);moved=true});if(!moved){toast(dir<0?'Already at the top':'Already at the end');return}if(!inl())$('#pText').value=p.text;padPhotos();padTabs();toPhoto(n,'auto')}
+/* a changed or restored photo gets a new number, so every device sees it as a new file; the old file goes to Drive's bin */
+async function swapPhoto(id,n,blob){const p=padGet(id);if(!p?.photos.some(x=>x.n===n))return 0;const m=p.next;await phPut(id,m,blob);
+ padEdit(id,q=>{const i=q.photos.findIndex(x=>x.n===n);if(i<0)return;const {segs,ns}=padParts(q);if(inl())q.text=padJoin(segs,ns);q.text=q.text.replaceAll(tagOf(n),tagOf(m));const x=q.photos[i];if(x.file)q.gone.push(x.file);q.photos[i]={n:m,cap:x.cap,file:''};q.next=m+1});
+ phDel(id,n).catch(()=>{});padUnUrl(id,n);if(P.id===id){if(!inl())$('#pText').value=padGet(id).text;padPhotos()}return m}
+async function removePhoto(n){const id=P.id,blob=await phGet(id,n).catch(()=>null);let was,now,x;padEdit(id,q=>{x=q.photos.find(y=>y.n===n);if(!x)return;const {segs,ns}=padParts(q),k=ns.indexOf(n);was=inl()?padJoin(segs,ns):q.text;if(inl()){segs.splice(k,2,[segs[k],segs[k+1]].filter(t=>t!=='').join('\n'));ns.splice(k,1);q.text=padJoin(segs,ns)}now=q.text;if(x.file)q.gone.push(x.file);q.photos=q.photos.filter(y=>y.n!==n)});
+ if(!x)return;phDel(id,n).catch(()=>{});padUnUrl(id,n);if(P.id===id){padPhotos();padTabs()}
+ toast('Photo removed',blob?{ms:7000,undo:async()=>{const p=padGet(id);if(!p)return;const m=p.next;await phPut(id,m,blob);padEdit(id,q=>{if(q.text===now)q.text=was.replaceAll(tagOf(n),tagOf(m));q.photos.push({n:m,cap:x.cap,file:''});q.next=m+1});if(P.id===id){if(!inl())$('#pText').value=padGet(id).text;padPhotos();padTabs();toPhoto(m)}}}:{})}
+async function sharePhoto(n){const x=padGet(P.id)?.photos.find(y=>y.n===n),b=await phGet(P.id,n).catch(()=>null);if(!x||!b){toast('This photo is not on this device yet.');return}const d={files:[new File([b],'Photo.jpg',{type:'image/jpeg'})]};if(x.cap.trim())d.text=x.cap.trim();
+ try{if(!navigator.canShare?.(d))throw 0;await navigator.share(d)}catch(e){if(e?.name!=='AbortError')toast('Sharing did not work here.',{err:1})}}
 async function shrink(file){let bm;try{bm=await createImageBitmap(file,{imageOrientation:'from-image'})}catch{throw new Error('This photo type cannot be read here.')}
  const k=Math.min(1,2200/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(bm.width*k));c.height=Math.max(1,Math.round(bm.height*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0,c.width,c.height);bm.close();
  return new Promise((r,j)=>c.toBlob(b=>b?r(b):j(new Error('The photo could not be saved.')),'image/jpeg',.86))}
-async function addPhotos(id,files,caps=[]){let ok=0;for(const [i,f] of [...files].entries()){try{const b=await shrink(f),p=padGet(id);if(!p)return ok;const n=p.next;await phPut(id,n,b);padEdit(id,q=>{q.photos.push({n,cap:caps[i]||'',file:''});q.next=n+1});ok++}catch(e){toast(e?.message||'The photo could not be added.',{err:1})}}
- if(P.id===id){padPhotos();padTabs()}return ok}
-$('#pText').addEventListener('input',e=>{const v=e.target.value,a=padGet(P.id);if(!a){P.id=padNew(v).id;ls.set('padid',P.id);padTabs();return}const t0=padTitle(a),p=padEdit(P.id,q=>{q.text=v});if(padTitle(p)!==t0)padTabs()});
+/* at: where the cursor was, as {i: which text box, pos}; without it the photos go to the end */
+async function addPhotos(id,files,caps=[],at=null){let ok=0;const fresh=[];for(const [i,f] of [...files].entries()){try{const b=await shrink(f),p=padGet(id);if(!p)return ok;const n=p.next;await phPut(id,n,b);padEdit(id,q=>{q.photos.push({n,cap:caps[i]||'',file:''});q.next=n+1});fresh.push(n);ok++}catch(e){toast(e?.message||'The photo could not be added.',{err:1})}}
+ if(inl()&&at&&fresh.length)padEdit(id,q=>{const {segs,ns}=padParts({text:q.text,photos:q.photos.filter(x=>!fresh.includes(x.n))}),t=segs[at.i];if(t===undefined)return;segs.splice(at.i,1,t.slice(0,at.pos).replace(/\n$/,''),...fresh.slice(1).map(()=>''),t.slice(at.pos).replace(/^\n/,''));ns.splice(at.i,0,...fresh);q.text=padJoin(segs,ns)});
+ if(P.id===id){padPhotos();padTabs();if(inl()&&fresh.length)toPhoto(fresh.at(-1))}return ok}
+const cursorAt=()=>{const i=ptAll().indexOf(document.activeElement);return i<0?null:{i,pos:document.activeElement.selectionStart}};
+$('#pScroll').addEventListener('input',e=>{if(!e.target.matches('.pt'))return;fit(e.target);const v=readText(),a=padGet(P.id);if(!a){P.id=padNew(v).id;ls.set('padid',P.id);padTabs();return}const t0=padTitle(a),p=padEdit(P.id,q=>{q.text=v});if(padTitle(p)!==t0)padTabs()});
 $('#pq').addEventListener('input',padSearch);
 $('#pRes').addEventListener('click',e=>{const b=e.target.closest('[data-ps]');if(!b)return;const q=$('#pq').value.toLowerCase().split(/\s+/).filter(Boolean),id=b.dataset.ps;if(!padGet(id)){padSearch();return}openPad(id);window.scrollTo(0,0);
  /* show the match: marked in the text, or the photo whose description has it */
- const t=$('#pText'),v=t.value.toLowerCase(),w=q.find(x=>v.includes(x));if(w){const i=v.indexOf(w);t.setSelectionRange(i,i+w.length);t.focus()}else{const x=padGet(id).photos.find(y=>q.some(z=>y.cap.toLowerCase().includes(z)));if(x)$(`#pPhotos [data-ph="${x.n}"]`)?.scrollIntoView({block:'center'})}});
+ for(const t of ptAll()){const v=t.value.toLowerCase(),w=q.find(x=>v.includes(x));if(!w)continue;const i=v.indexOf(w);t.focus();t.setSelectionRange(i,i+w.length);seeCaret();return}
+ const x=padGet(id).photos.find(y=>q.some(z=>y.cap.toLowerCase().includes(z)));if(x)$(`#pScroll [data-ph="${x.n}"]`)?.scrollIntoView({block:'center'})});
 $('#pTabs').addEventListener('click',e=>{const b=e.target.closest('[data-pad]');if(b)openPad(b.dataset.pad)});
 function newPad(){const e=padAll().find(padEmpty);openPad((e||padNew()).id,true)}
 $('#pNew').onclick=newPad;
+let camAt=null;for(const k of ['#pCam','#pGal'])$(k).addEventListener('pointerdown',()=>{camAt=cursorAt()});
 $('#pCam').onclick=()=>$('#pCamIn').click();$('#pGal').onclick=()=>$('#pGalIn').click();
-for(const k of ['#pCamIn','#pGalIn'])$(k).addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)await addPhotos(P.id,fs)});
-$('#pText').addEventListener('paste',e=>{const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();addPhotos(P.id,fs)}});
+for(const k of ['#pCamIn','#pGalIn'])$(k).addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';const at=camAt;camAt=null;if(fs.length)await addPhotos(P.id,fs,[],at)});
+$('#pScroll').addEventListener('paste',e=>{if(!e.target.matches('.pt'))return;const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();addPhotos(P.id,fs,[],cursorAt())}});
+/* the arrow keys pass a photo */
+$('#pScroll').addEventListener('keydown',e=>{const t=e.target,d=e.key==='ArrowDown'||e.key==='ArrowRight'?1:e.key==='ArrowUp'||e.key==='ArrowLeft'?-1:0;if(!d||e.shiftKey||!t.matches('.pt')||t.selectionStart!==t.selectionEnd||t.selectionStart!==(d>0?t.value.length:0))return;const a=ptAll(),n=a[a.indexOf(t)+d];if(n){e.preventDefault();n.focus();const c=d>0?0:n.value.length;n.setSelectionRange(c,c)}});
 /* the whole pad as text: what was written, then the photo descriptions */
 const padText=p=>[p.text.trimEnd(),p.photos.filter(x=>x.cap.trim()).map(x=>`Photo ${x.n}: ${x.cap.trim()}`).join('\n')].filter(x=>x.trim()).join('\n\n');
 function padCopy(){const p=padGet(P.id),t=p?padText(p):'';if(!t){toast('Nothing to copy');return}navigator.clipboard.writeText(t).then(()=>toast(p.photos.some(x=>x.cap.trim())?'Text and photo descriptions copied':'Text copied'),()=>{$('#pText').select();toast('Select the text and copy it.')})}
@@ -776,17 +825,33 @@ function zoomPhoto(box,im,btns){let k=1,base=0,pin=null;
  box.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();to(k*Math.exp(-e.deltaY/300),e.clientX,e.clientY)}},{passive:false});
  im.addEventListener('click',e=>to(k>1?1:3,e.clientX,e.clientY));btns[0].onclick=()=>to(k/1.6);btns[1].onclick=()=>to(k*1.6);btns[0].disabled=true;im.style.cursor='zoom-in'}
 async function viewPhoto(n){const id=P.id,p=padGet(id),x=p?.photos.find(y=>y.n===n);if(!x){toast(`Photo ${n} was removed`);return}const b=await phGet(id,n);if(!b){toast('This photo is not on this device yet. Connect to load it.');return}
- sheet(`<div class="pfull"></div><textarea id="pvCap" rows="2" placeholder="Describe this photo…" aria-label="Description of photo ${n}">\n${esc(x.cap)}</textarea><div class="row" style="margin-top:12px"><span class="grow small muted">Photo ${n}</span><button class="ib" id="pzO" aria-label="Zoom out">−</button><button class="ib" id="pzI" aria-label="Zoom in">+</button><button class="btn pri" data-close>Close</button></div>`);const im=new Image();im.alt=x.cap||'Photo '+n;im.src=padUrl(id,n,b);$('#sheet .pfull').append(im);zoomPhoto($('#sheet .pfull'),im,[$('#pzO'),$('#pzI')]);
+ sheet(`<div class="pfull"></div><textarea id="pvCap" rows="2" placeholder="Describe this photo…" aria-label="Description of photo ${n}">\n${esc(x.cap)}</textarea><div class="row" style="margin-top:12px"><span class="grow small muted">${inl()?`${padParts(p).ns.indexOf(n)+1} of ${p.photos.length}`:'Photo '+n}</span><button class="ib" id="pzO" aria-label="Zoom out">−</button><button class="ib" id="pzI" aria-label="Zoom in">+</button><button class="btn" id="pvCrop" data-ns>Crop</button><button class="btn pri" data-close>Close</button></div>`);const im=new Image();im.alt=x.cap||'Photo '+n;im.src=padUrl(id,n,b);$('#sheet .pfull').append(im);zoomPhoto($('#sheet .pfull'),im,[$('#pzO'),$('#pzI')]);
  /* saved as it is typed, like the list below the pad */
- $('#pvCap').oninput=e=>{const v=e.target.value;padEdit(id,q=>{const y=q.photos.find(z=>z.n===n);if(y)y.cap=v});if(P.id===id){const c=$(`#pPhotos [data-pc="${n}"]`);if(c)c.value=v}}}
-$('#pPhotos').addEventListener('click',e=>{const g=k=>e.target.closest(`[data-${k}]`);let b;
- if(b=g('pv'))viewPhoto(+b.dataset.pv);else if(b=g('pi'))insertAt(`[Photo ${b.dataset.pi}]`);
- else if(b=g('pd')){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Remove?';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';b.textContent='×'}},3500);return}
-  const n=+b.dataset.pd,id=P.id;padEdit(id,p=>{const x=p.photos.find(y=>y.n===n);if(x?.file)p.gone.push(x.file);p.photos=p.photos.filter(y=>y.n!==n)});phDel(id,n).catch(()=>{});padUnUrl(id,n);padPhotos();padTabs()}});
-$('#pPhotos').addEventListener('input',e=>{const i=e.target.closest('[data-pc]');if(i)padEdit(P.id,p=>{const x=p.photos.find(y=>y.n===+i.dataset.pc);if(x)x.cap=i.value})});
+ $('#pvCap').oninput=e=>{const v=e.target.value;padEdit(id,q=>{const y=q.photos.find(z=>z.n===n);if(y)y.cap=v});if(P.id===id){const c=$(`#pScroll [data-pc="${n}"]`);if(c){c.value=v;fit(c)}}};
+ $('#pvCrop').onclick=()=>cropPhoto(n)}
+$('#pScroll').addEventListener('click',e=>{const g=k=>e.target.closest(`[data-${k}]`);let b;if(b=g('pv'))viewPhoto(+b.dataset.pv);else if(b=g('pi'))insertAt(tagOf(b.dataset.pi))});
+$('#pScroll').addEventListener('input',e=>{const i=e.target.closest('[data-pc]');if(!i)return;fit(i);padEdit(P.id,p=>{const x=p.photos.find(y=>y.n===+i.dataset.pc);if(x)x.cap=i.value});padTabs()});
+/* ---- crop and rotate: a frame over the photo, in fractions of its size ---- */
+async function cropPhoto(n){const id=P.id,b=await phGet(id,n).catch(()=>null);if(!b){toast('This photo is not on this device yet. Connect to load it.');return}let bm;try{bm=await createImageBitmap(b)}catch{toast('This photo could not be opened.',{err:1});return}
+ sheet(`<h2 class="mt">Crop or rotate</h2><div id="crop"><div class="cwrap"><canvas></canvas><div class="cclip"><div class="cshade"></div></div><div class="cbox" tabindex="0" role="group" aria-label="Crop frame. Arrow keys move it, Shift and arrow keys resize it">${['nw','n','ne','e','se','s','sw','w'].map(h=>`<i class="ch ${h}" data-h="${h}"></i>`).join('')}</div></div></div><div class="row" style="margin-top:14px;flex-wrap:nowrap"><button class="btn sm" id="cRot">Rotate</button><button class="btn sm" id="cRes">Reset</button><span class="grow"></span><button class="btn" id="cNo">Cancel</button><button class="btn pri" id="cGo">Save</button></div>`);
+ const cv=$('#crop canvas'),box=$('#crop .cbox'),wrap=$('#crop .cwrap');let turn=0,c=[0,0,1,1];
+ const draw=()=>{const side=turn%2;cv.width=side?bm.height:bm.width;cv.height=side?bm.width:bm.height;const x=cv.getContext('2d');x.translate(cv.width/2,cv.height/2);x.rotate(turn*Math.PI/2);x.drawImage(bm,-bm.width/2,-bm.height/2);x.setTransform(1,0,0,1,0,0)};
+ const put=()=>{for(const e of [box,$('#crop .cshade')])Object.assign(e.style,{left:c[0]*100+'%',top:c[1]*100+'%',width:c[2]*100+'%',height:c[3]*100+'%'});$('#crop').dataset.ch=turn||c[2]<.999||c[3]<.999?'1':''};
+ /* edges of the frame: left, top, right, bottom; never smaller than about a finger */
+ const set=(h,s0,dx,dy)=>{const r=wrap.getBoundingClientRect(),mw=Math.min(1,44/r.width),mh=Math.min(1,44/r.height),k=(v,a,z)=>Math.min(z,Math.max(a,v));let l=s0[0],t=s0[1],R=l+s0[2],B=t+s0[3];
+  if(h==='m'){l=k(l+dx,0,1-s0[2]);t=k(t+dy,0,1-s0[3]);R=l+s0[2];B=t+s0[3]}else{if(h.includes('w'))l=k(l+dx,0,R-mw);if(h.includes('e'))R=k(R+dx,l+mw,1);if(h.includes('n'))t=k(t+dy,0,B-mh);if(h.includes('s'))B=k(B+dy,t+mh,1)}c=[l,t,R-l,B-t];put()};
+ draw();put();let drag=null;
+ box.addEventListener('pointerdown',e=>{if(!e.isPrimary)return;e.preventDefault();box.focus();const r=wrap.getBoundingClientRect();drag={h:e.target.dataset.h||'m',x:e.clientX,y:e.clientY,w:r.width,t:r.height,c:c.slice()};box.setPointerCapture(e.pointerId)});
+ box.addEventListener('pointermove',e=>{if(drag&&e.isPrimary)set(drag.h,drag.c,(e.clientX-drag.x)/drag.w,(e.clientY-drag.y)/drag.t)});for(const k of ['pointerup','pointercancel'])box.addEventListener(k,()=>{drag=null});
+ box.addEventListener('keydown',e=>{const d={ArrowLeft:[-.02,0],ArrowRight:[.02,0],ArrowUp:[0,-.02],ArrowDown:[0,.02]}[e.key];if(d){e.preventDefault();set(e.shiftKey?'se':'m',c.slice(),...d)}});
+ $('#cRot').onclick=()=>{turn=(turn+1)%4;c=[1-c[1]-c[3],c[0],c[3],c[2]];draw();put()};$('#cRes').onclick=()=>{turn=0;c=[0,0,1,1];draw();put()};$('#cNo').onclick=()=>viewPhoto(n);
+ $('#cGo').onclick=async()=>{if(!$('#crop').dataset.ch){viewPhoto(n);return}const g=$('#cGo');g.disabled=true;g.textContent='Saving…';
+  try{const W=Math.max(1,Math.round(c[2]*cv.width)),H=Math.max(1,Math.round(c[3]*cv.height)),o=document.createElement('canvas');o.width=W;o.height=H;o.getContext('2d').drawImage(cv,Math.round(c[0]*cv.width),Math.round(c[1]*cv.height),W,H,0,0,W,H);
+   const out=await new Promise((y,j)=>o.toBlob(v=>v?y(v):j(new Error('The photo could not be saved.')),'image/jpeg',.9)),m=await swapPhoto(id,n,out);closeSheet();if(m)toast('Photo saved',{ms:7000,undo:async()=>{await swapPhoto(id,m,b)}})}
+  catch(e){g.disabled=false;g.textContent='Save';toast(e?.message||'The photo could not be saved.',{err:1})}}}
 /* a tap on [Photo 2] or a link while not typing opens it */
-{let quiet=false;const t=$('#pText');t.addEventListener('pointerdown',e=>{const vv=window.visualViewport,kb=vv&&vv.height<innerHeight*.8;quiet=document.activeElement!==t||(e.pointerType==='touch'&&!kb)});
- t.addEventListener('click',()=>{if(!quiet||t.selectionStart!==t.selectionEnd)return;const c=t.selectionStart;for(const m of t.value.matchAll(/\[Photo (\d+)\]|https?:\/\/[^\s<>"]+/g)){if(c<=m.index||c>=m.index+m[0].length)continue;if(m[1]){t.blur();viewPhoto(+m[1])}else{const u=m[0].replace(/[).,;:!?'\]]+$/,'');toast(u.length>60?u.slice(0,57)+'…':u,{act:['Open link',()=>window.open(u,'_blank','noopener')]})}return}})}
+{let quiet=false;const sc=$('#pScroll');sc.addEventListener('pointerdown',e=>{const t=e.target;if(!t.matches('.pt'))return;const vv=window.visualViewport,kb=vv&&vv.height<innerHeight*.8;quiet=document.activeElement!==t||(e.pointerType==='touch'&&!kb)});
+ sc.addEventListener('click',e=>{const t=e.target;if(!t.matches('.pt')||!quiet||t.selectionStart!==t.selectionEnd)return;const c=t.selectionStart;for(const m of t.value.matchAll(/\[Photo (\d+)\]|https?:\/\/[^\s<>"]+/g)){if(c<=m.index||c>=m.index+m[0].length)continue;if(m[1]){t.blur();viewPhoto(+m[1])}else{const u=m[0].replace(/[).,;:!?'\]]+$/,'');toast(u.length>60?u.slice(0,57)+'…':u,{act:['Open link',()=>window.open(u,'_blank','noopener')]})}return}})}
 /* clear: gone from this device and Drive, with a short Undo for a wrong tap */
 async function wipePad(p){for(const x of p.photos){padUnUrl(p.id,x.n);await phDel(p.id,x.n).catch(()=>{})}}
 function endUndo(){const u=P.undo;if(!u)return;P.undo=null;clearTimeout(u.t);wipePad(u.p);padSoon(100)}
@@ -814,7 +879,7 @@ async function pullPad(id,rf,phs){const ap=rf.appProperties||{},raw=await dget(`
  const now=padGet(id);if(now&&(now.dirty||now.v!==old?.v))return false;/* edited while loading: next round decides */
  for(const x of old?.photos||[])if(!photos.some(y=>y.n===x.n)){padUnUrl(id,x.n);await phDel(id,x.n)}
  padPut({id,at:+ap.at||Date.parse(rf.createdTime)||Date.now(),ed:+ap.ed||Date.parse(rf.modifiedTime)||+ap.at||Date.now(),code:ap.code||'',text,photos,next:Math.max(+ap.next||1,...photos.map(x=>x.n+1)),v:(old?.v||0)+1,dirty:false,rev:ap.rev||'',file:rf.id,gone:[],acct:P.acct});
- if(P.id===id&&S.view==='pad'){const t=$('#pText'),a=t.selectionStart,foc=document.activeElement===t;t.value=text;if(foc)t.setSelectionRange(Math.min(a,text.length),Math.min(a,text.length));padPhotos()}return true}
+ if(P.id===id&&S.view==='pad'){if(!inl()){const t=$('#pText'),a=t.selectionStart,foc=document.activeElement===t;t.value=text;if(foc)t.setSelectionRange(Math.min(a,text.length),Math.min(a,text.length))}padPhotos()}return true}
 async function pushPad(id,folder,phs){let p=padGet(id);if(!p)return;const v=p.v;
  for(const g of p.gone)await ddel(g);
  for(const x of p.photos){if(x.file)continue;let f=phs.find(y=>+y.appProperties.n===x.n)?.id;if(!f){const b=await phGet(id,x.n);if(!b)continue;f=(await dput({name:phName(p,x.n),parents:[folder],appProperties:{pad:id,n:String(x.n),kind:'photo'}},new Blob([b],{type:'image/jpeg'}))).id}const c=padGet(id);if(!c)return;const y=c.photos.find(z=>z.n===x.n);if(y)y.file=f;else c.gone.push(f);padPut(c)}
@@ -839,7 +904,7 @@ async function doSync(){
  const cleared=()=>new Set(ls.get('paddel',[]).map(x=>x.id));
  for(const p0 of mine){const p=padGet(p0.id);if(!p)continue;const rf=texts.get(p.id),phs=ph.get(p.id)||[];
   if(!rf){if(p.file){let there=false;try{const g=await dget(`${DF}/${p.file}?fields=id,trashed`);there=!g.trashed}catch(e){if(e.status!==404)throw e}if(there)continue;
-    if(!p.dirty){if(P.id===p.id&&document.activeElement===$('#pText')&&S.view==='pad')P.id=null;localStorage.removeItem(PD+p.id);await wipePad(p);continue}
+    if(!p.dirty){if(P.id===p.id&&document.activeElement?.matches('.pt')&&S.view==='pad')P.id=null;localStorage.removeItem(PD+p.id);await wipePad(p);continue}
     const c=padGet(p.id);Object.assign(c,{file:'',rev:'',gone:[]});c.photos.forEach(x=>x.file='');padPut(c)}
    if(!padEmpty(p))await pushPad(p.id,folder,phs);continue}
   if((rf.appProperties.rev||'')===p.rev||(!p.rev&&!p.file&&false)){if(!p.ed&&!p.dirty){const c=padGet(p.id);if(c&&!c.ed){c.ed=+rf.appProperties.ed||Date.parse(rf.modifiedTime)||c.at;padPut(c)}}if(p.dirty)await pushPad(p.id,folder,phs);continue}
@@ -883,19 +948,25 @@ async function putShared(keys,all,to){if(shBusy)return;shBusy=true;try{
   if(files.length){const n=await addPhotos(id,files,one?[cap]:[]);if(!n&&cap)add(cap)}}
  go('pad');toast(old?`Added to "${padTitle(padGet(id)).slice(0,30)}"`:'Added to a new pad')
  }catch(e){toast('The shared item could not be added: '+(e?.message||'unknown error'),{err:1})}finally{shBusy=false}}
-window.addEventListener('storage',e=>{if(e.key&&e.key.startsWith(PD)&&S.view==='pad'&&document.activeElement!==$('#pText')&&!$('#pPhotos').contains(document.activeElement))renderPad()});
+window.addEventListener('storage',e=>{if(e.key&&e.key.startsWith(PD)&&S.view==='pad'&&!$('#pScroll').contains(document.activeElement))renderPad()});
 window.addEventListener('pagehide',()=>{if(P.undo)endUndo()});
 
 /* ---------- routing ---------- */
-const TITLES={pad:'Pad',tasks:'Tasks',notes:'Notes',long:'Notes',docs:'Notes',health:'Health'},NAVG={long:'notes',docs:'notes'};
+const TITLES={pad:'Pad',tasks:'Tasks',notes:'Notes',long:'Notes',docs:'Notes',health:'Health',settings:'Settings'},NAVG={long:'notes',docs:'notes'};
 const NTABS=[['notes','Quick'],['long','Long'],['perm','Permanent'],['about','About me']];
 function renderNTabs(h){const on=k=>k===h||(h==='docs'&&k===S.docTab);$('#nTabs').innerHTML=NTABS.map(([k,l])=>`<button data-go="${k}" aria-pressed="${on(k)}">${l}</button>`).join('');$('#nTabs').classList.toggle('hide',!['notes','long','docs'].includes(h))}
-function route(){let h=(location.hash||'').slice(1);S.hash=h;let focus=false;if(h==='note'){h='notes';focus=true}if(h==='shop'){S.tab='shop';h='tasks'}if(h==='perm'||h==='about'){S.docTab=h;h='docs'}let np=false;if(h==='newpad'){h='pad';np=true}if(!TITLES[h])h='pad';S.view=h;document.body.classList.toggle('vpad',h==='pad');renderNTabs(h);
+function route(){let h=(location.hash||'').slice(1);S.hash=h;let focus=false;if(h==='note'){h='notes';focus=true}if(h==='shop'){S.tab='shop';h='tasks'}if(h==='perm'||h==='about'){S.docTab=h;h='docs'}let np=false;if(h==='newpad'){h='pad';np=true}if(!TITLES[h])h=TITLES[pref.open]?pref.open:'pad';if(h!=='settings'){S.prevView=h;S.prev=h==='docs'?S.docTab:h}else if(!S.prev){S.prev=S.prevView='pad'}S.view=h;document.body.classList.toggle('vpad',h==='pad');renderNTabs(h);
  $$('.view').forEach(v=>v.classList.toggle('hide',v.id!=='v-'+h));$$('.nav button').forEach(b=>{if(b.dataset.v===(NAVG[h]||h))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
  $('#vtitle').textContent=TITLES[h];srchSync();
  if(h==='notes'){if(!S.notes)loadNotes();else renderNotes();if(focus)setTimeout(()=>{const t=$('#noteText');t.focus();t.setSelectionRange(t.value.length,t.value.length)},80)}
- if(h==='docs')loadDoc(!S.docs[S.docTab]);if(h==='long'&&!S.longFiles)loadLong();if(h==='tasks'){renderTasksAll();grow()}if(h==='pad'){np?newPad():renderPad();if(Date.now()-(P.last||0)>20e3)syncPads()}if(h==='health'){renderHealth();if(!H.loaded)loadHealth()}}
+ if(h==='docs')loadDoc(!S.docs[S.docTab]);if(h==='long'&&!S.longFiles)loadLong();if(h==='tasks'){renderTasksAll();grow()}if(h==='pad'){np?newPad():renderPad();if(Date.now()-(P.last||0)>20e3)syncPads()}$('#docBtn').classList.toggle('hide',h==='settings');if(h==='settings')renderSettings();if(h==='health'){renderHealth();if(!H.loaded)loadHealth()}}
 $$('.nav button').forEach(b=>b.onclick=()=>{const same=(NAVG[S.view]||S.view)===b.dataset.v;go(b.dataset.v);if(same||Date.now()-S.lastLoad>20e3)setTimeout(()=>refreshView(true),0)});
+/* ---------- settings page ---------- */
+const SETS=[['Scratch pad',[['photos','Photos',[['in','In the text'],['below','Below the text']]],['size','Photo size in the text',[['s','Small'],['m','Medium']]],['text','Text size',[['s','Small'],['n','Normal'],['l','Large']]]]],
+ ['App',[['open','Open on',[['pad','Pad'],['tasks','Tasks'],['notes','Notes']]],['theme','Colours',[['auto','Same as device'],['light','Light'],['dark','Dark']]],['keep','Keep unsaved text on this device',[['on','On'],['off','Off']],'Unfinished quick notes, and the Tasks, Shopping and gym boxes. Off: that text is lost when the app closes. Scratch pads are always kept.']]]];
+function renderSettings(){$('#setBody').innerHTML=SETS.map(([g,rows])=>`<div class="grp">${g}</div><div class="slist">${rows.map(([k,l,o,note])=>`<div class="setr"><span id="set-${k}">${l}</span><div class="sgm" role="group" aria-labelledby="set-${k}">${o.map(([v,t])=>`<button data-set="${k}" data-val="${v}" aria-pressed="${pref[k]===v}">${t}</button>`).join('')}</div>${note?`<span class="small muted">${note}</span>`:''}</div>`).join('')}</div>`).join('')+`<p class="small muted" style="text-align:center">These choices are for this device only.<br>Version ${APPV} · ${!online()?'Offline':T.get()?'Connected':'Not connected'}</p>`}
+$('#setBody').addEventListener('click',e=>{const b=e.target.closest('[data-set]');if(!b)return;const {set:k,val:v}=b.dataset;pref[k]=v;ls.set('pref',pref);applyPref();renderSettings();$(`#setBody [data-set="${k}"][data-val="${v}"]`)?.focus();if(k==='keep'){ss.set($('#noteText').value);keepDrafts()}});
+$('#setBtn').onclick=()=>{if(S.view==='settings')go(S.prev);else go('settings')};
 window.addEventListener('hashchange',()=>{if(location.hash.slice(1)!==S.hash)route()});
 function refreshView(quiet){loadTasks(quiet);syncPads();if(editing())return;if(S.view==='notes')loadNotes();if(S.view==='docs')loadDoc(true);if(S.view==='long')S.longId?openLong(S.longId):loadLong();if(S.view==='health')loadHealth(quiet)}
 $('#refreshBtn').onclick=()=>T.get()?refreshView():signIn();
@@ -914,14 +985,15 @@ $('#srchBtn').onclick=()=>{const r=SROW[S.view];if(!r)return;const row=$('#'+r),
    under Quick notes, each hold one history step, so back closes them one at a time, the newest first */
 function go(h){history.replaceState(history.state,'','#'+h);route()}
 const shown=e=>!!e&&e.offsetParent!==null,openEd=()=>$$('#notesList .ed,.pedit').find(shown);
-function layers(){const L=[],v=S.view,add=(close,dirty)=>L.push({close,dirty});
+function layers(){const L=[],v=S.view==='settings'?S.prevView:S.view,add=(close,dirty)=>L.push({close,dirty});
  if(v==='long'||v==='docs')add(()=>go('notes'));
  if(v==='long'&&S.longId)add(()=>$('#longBack').onclick());
  if(v==='long'&&!S.longId&&$('#lq').value)add(()=>{$('#lq').value='';loadLong()});
  if(v==='tasks'&&!$('#fPanel').classList.contains('hide'))add(()=>$('#fBtn').onclick());
  if(SROW[v]&&!$('#'+SROW[v]).classList.contains('hide'))add(()=>{if(v==='pad')return padSrchOff();$('#'+SIN[v]).value='';$('#'+SROW[v]).classList.add('hide');srchSync();v==='notes'?renderNotes():loadDoc(false)});
+ if(S.view==='settings')add(()=>go(S.prev));
  const ed=openEd();if(ed)add(()=>ed.querySelector('[data-a=x]').click(),()=>[...ed.querySelectorAll('textarea')].some(t=>t.value!==t.defaultValue));
- if(!$('#ov').classList.contains('hide'))add(closeSheet,()=>!$('#rpGo')&&!$('#pvCap')&&sheetVals()!==sheet0);
+ if(!$('#ov').classList.contains('hide'))add(closeSheet,()=>$('#crop')?$('#crop').dataset.ch==='1':!$('#rpGo')&&!$('#pvCap')&&sheetVals()!==sheet0);
  return L}
 const bk={wait:false,armed:0,due:false};
 /* wait: a history step made here, not by the person, is on its way */
@@ -942,7 +1014,7 @@ document.addEventListener('input',()=>{bk.armed=0;backSoon()});
 /* ---------- unfinished text on the main pages ---------- */
 /* kept on the device, as the quick note is, because back leaves the app from there. Health entries only for the same day */
 let gymTyped=false;const GYM=['gEx','gW','gR','gS'];
-function keepDrafts(){ls.set('drafts',{day:qToday(),nl:$('#nlText').value,shop:S.shopDraft||'',gym:gymTyped?GYM.map(k=>$('#'+k).value):null,bw:$('#bwIn').value})}
+function keepDrafts(){if(pref.keep!=='on'){localStorage.removeItem('tn:drafts');return}ls.set('drafts',{day:qToday(),nl:$('#nlText').value,shop:S.shopDraft||'',gym:gymTyped?GYM.map(k=>$('#'+k).value):null,bw:$('#bwIn').value})}
 document.addEventListener('input',e=>{const k=e.target.id;if(GYM.includes(k))gymTyped=true;if(GYM.includes(k)||['nlText','shopIn','bwIn'].includes(k))keepDrafts()});
 function restoreDrafts(){const d=ls.get('drafts',null);if(!d)return;$('#nlText').value=d.nl||'';S.shopDraft=d.shop||'';if(d.day!==qToday())return;$('#bwIn').value=d.bw||'';if(d.gym){gymTyped=true;GYM.forEach((k,i)=>$('#'+k).value=d.gym[i]||'')}}
 /* a health box saves when it is left: leaving the app counts too */
@@ -954,11 +1026,11 @@ const vv=window.visualViewport;let kbWas=false;
 function vvSync(){if(!vv||vv.scale>1.05)return;const kb=innerHeight-vv.height>120&&!!document.activeElement?.matches('input,textarea,select'),st=document.documentElement.style;
  st.setProperty('--vvh',Math.round(vv.height)+'px');st.setProperty('--vtop',Math.round(vv.offsetTop)+'px');document.body.classList.toggle('kb',kb);if(kb&&!kbWas)setTimeout(seeCaret,60);kbWas=kb}
 /* the line being written may end up under the edge when the pad gets shorter */
-function seeCaret(){const a=document.activeElement,box=$('#pScroll');if(a!==$('#pText')){if(box.contains(a)||$('#sheet').contains(a))a.scrollIntoView({block:'nearest'});return}
+function seeCaret(){const a=document.activeElement,box=$('#pScroll');if(!a?.matches('.pt')){if(box.contains(a)||$('#sheet').contains(a))a.scrollIntoView({block:'nearest'});return}
  const m=document.createElement('div'),c=getComputedStyle(a);m.style.cssText=`position:absolute;visibility:hidden;left:0;top:0;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;width:${a.clientWidth}px;padding:${c.padding};font:${c.font};line-height:${c.lineHeight}`;
- m.textContent=a.value.slice(0,a.selectionEnd)+'\u200b';document.body.append(m);const y=a.offsetTop+m.offsetHeight-parseFloat(c.paddingBottom),lh=parseFloat(c.lineHeight);m.remove();
+ m.textContent=a.value.slice(0,a.selectionEnd)+'\u200b';document.body.append(m);const y=a.getBoundingClientRect().top-box.getBoundingClientRect().top+box.scrollTop+m.offsetHeight-parseFloat(c.paddingBottom),lh=parseFloat(c.lineHeight);m.remove();
  if(y>box.scrollTop+box.clientHeight-10)box.scrollTop=y-box.clientHeight+14;else if(y-lh<box.scrollTop)box.scrollTop=Math.max(0,y-lh*2)}
-$('#pText').addEventListener('input',()=>requestAnimationFrame(seeCaret));
+$('#pScroll').addEventListener('input',()=>requestAnimationFrame(seeCaret));
 if(vv){vv.addEventListener('resize',vvSync);vv.addEventListener('scroll',vvSync)}
 document.addEventListener('focusout',()=>setTimeout(vvSync,50));
 

@@ -8,5 +8,6 @@ A small installable app for tasks, shopping, notes and habits. It reads and writ
 - Notes and health need a connection to load, and no copy of them is stored on the device, except text you have typed or shared but not saved yet (quick note, task, shopping, gym set and weight boxes). Habit changes that have not reached the sheet yet are kept on the device until they do.
 - Press and hold an item, or tap its ⋮ button, for its menu. Long notes are Google Docs: they open here for reading, and are written and edited in Google Docs. Quick fix in the menu changes a line here. The app can rename or delete only the long notes it made; others are managed in Google Docs.
 - Back closes what is open, goes from a long note to the list and then to Quick notes, and leaves the app from a main page.
+- Photos in a pad show in the text at their [Photo N] tag; Settings (the gear) can put them below the text instead. Cropping or restoring a photo saves it as a new file and bins the old one. Settings are kept per device.
 - No personal data is in this repository. File links and personal settings are in a private Google Sheet.
 - Google's sign-in lasts about an hour. After that, the next tap on the app renews it.
