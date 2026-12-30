@@ -119,7 +119,9 @@ label.f{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
 <style>
 .pbar{display:flex;gap:8px;align-items:center;margin:10px 0 8px}
 .pbar .small{flex:1;min-width:0}
-.pbar .ib{width:44px;height:44px}
+.pbar .ib{flex:none;width:44px;height:44px}
+@media(max-width:520px){.pbar{flex-wrap:wrap;justify-content:flex-end}.pbar .small{flex:1 0 100%;min-height:20px}}
+#v-pad.srch>.tabrow,#v-pad.srch>.pbar,#v-pad.srch>#pText,#v-pad.srch>#pPhotos{display:none}
 #pText{display:block;width:100%;min-height:44vh;field-sizing:content;resize:none;font-size:17px;line-height:1.55;padding:14px;background:var(--panel);border-radius:16px}
 #pText:focus-visible{outline:0;border-color:var(--brand2)}
 #pPhotos{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));margin-top:10px}
@@ -127,17 +129,22 @@ label.f{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
 .pimg{width:92px;height:92px;border:0;padding:0;border-radius:10px;overflow:hidden;background:var(--soft2);display:grid;place-items:center;font-size:12px;color:var(--muted)}
 .pimg img{width:92px;height:92px;object-fit:cover;display:block}
 .pmeta{display:grid;gap:4px;align-content:start}
+.pmeta textarea{min-height:68px;max-height:50vh;field-sizing:content;padding:8px 12px;line-height:1.45}
+@supports(field-sizing:content){.pmeta textarea{resize:none}}
+.pdesc{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;max-height:30vh;overflow:auto}
 .chipb{border:0;border-radius:99px;background:var(--soft);color:var(--acc);font-weight:700;font-size:14px;padding:6px 14px;min-height:40px}
 .pdel{border:0;background:none;color:var(--muted);min-width:40px;min-height:40px;font-size:17px;font-weight:600}
 .pdel[data-sure="1"]{color:var(--p1);font-size:14px}
 .shl{display:grid;gap:8px}.btn.shp{display:grid;justify-content:start;justify-items:start;gap:2px;text-align:left}.shp span{overflow-wrap:anywhere;font-weight:500}
-.pfull{overflow:auto;max-height:74vh;border-radius:12px;background:#fff}.pfull img{display:block;max-width:100%;margin:auto}
+.pfull{overflow:auto;max-height:60vh;border-radius:12px;background:#fff}.pfull img{display:block;max-width:100%;margin:auto}.pfull{overscroll-behavior:contain;touch-action:pan-x pan-y}
 </style>
+<div class="hide" id="pqRow" style="margin-bottom:10px"><input type="search" id="pq" placeholder="Search all pads" aria-label="Search all pads"></div><div id="pRes" class="shl"></div>
 <div class="tabrow"><div class="tabs" id="pTabs" aria-label="Pads"></div><button class="ib" id="pNew" aria-label="New pad" title="New pad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
 <div class="pbar"><span class="small muted" id="pStat" role="status"></span>
 <button class="ib" id="pCam" aria-label="Take a photo" title="Take a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
 <button class="ib" id="pGal" aria-label="Add photos" title="Add photos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3 2.5 4-4 4.5 4"/></svg></button>
-<button class="ib" id="pCopy" aria-label="Copy text" title="Copy text"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+<button class="ib" id="pCopy" aria-label="Copy text and descriptions" title="Copy text and descriptions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+<button class="ib" id="pShare" aria-label="Share text and photos" title="Share text and photos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="5.5" r="2.5"/><circle cx="17" cy="18.5" r="2.5"/><path d="M8.2 10.8l6.6-4M8.2 13.2l6.6 4"/></svg></button>
 <button class="btn sm" id="pClear" style="min-height:44px">Clear</button></div>
 <input type="file" id="pCamIn" accept="image/*" capture="environment" hidden><input type="file" id="pGalIn" accept="image/*" multiple hidden>
 <textarea id="pText" placeholder="Write anything…" aria-label="Scratch pad"></textarea>
@@ -400,8 +407,9 @@ button.set:hover{border-color:var(--brand2)}
 .pv{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
 .dup{font-size:13px;background:var(--warnbg);border:1px solid var(--warnln);border-radius:10px;padding:6px 10px;margin-top:8px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;background:var(--toastbg);color:var(--toastfg);border-radius:14px;padding:10px 14px;display:flex;gap:12px;align-items:center;max-width:min(560px,92vw);font-size:15px;box-shadow:var(--shadow)}
-.toast.err{background:#9b2410}
+.toast.err{background:#9b2410;color:#fff}
 .toast button{background:none;border:0;color:var(--toastbtn);font-weight:700}
+.toast.err button{color:#ffd2b0}
 @media(min-width:900px){.toast{bottom:24px}}
 .fab{position:fixed;right:max(4vw,16px);bottom:calc(76px + env(safe-area-inset-bottom));z-index:25;width:58px;height:58px;border-radius:18px;border:0;background:linear-gradient(135deg,var(--brand2),var(--brand));color:#fff;box-shadow:0 8px 24px rgba(232,73,42,.4);display:grid;place-items:center}
 .fab svg{width:26px;height:26px}

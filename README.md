@@ -2,9 +2,9 @@
 
 A small installable app for tasks, shopping, notes and habits. It reads and writes your own Google Sheets and Docs directly from your browser. There is no server.
 
-- The app opens on a scratch pad: several pads, saved as you type, with numbered photos and captions. Pads are kept on the device and copied to a "Scratch pads" folder in your Drive. Clearing a pad deletes both copies.
+- The app opens on a scratch pad: several pads, saved as you type, with numbered photos, each with a description of one or more lines beside it. Pads are kept on the device and copied to a "Scratch pads" folder in your Drive. Clearing a pad removes it from the device and moves its Drive files to Drive's bin.
 - Text and photos can be shared in from other apps. The app asks whether to use a new pad or an existing one.
 - Tasks and shopping open offline; changes are kept on the device and sync when you are back online and connected.
-- Notes and health need a connection, and no copy of them is stored on the device.
+- Notes and health need a connection to load, and no copy of them is stored on the device. Habit changes that have not reached the sheet yet are kept on the device until they do.
 - No personal data is in this repository. File links and personal settings are in a private Google Sheet.
 - Google's sign-in lasts about an hour. After that, the next tap on the app renews it.

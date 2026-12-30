@@ -2,7 +2,7 @@
 const SHEET='1dJAGo7-Nv0ImTc_pFN2v76ikosYuxWIj3zLav17Kq40';
 let NOTES='',PERM='',ABOUT='',LONG='',HL='',HF=[],HABITS=[],SCORED=[],HN={},CNT=null,MED=null,DOCS={perm:['','Permanent notes'],about:['','About me']};
 const GS='Google Sheets',GD='Google Docs',GDR='Google Drive';
-const STATUSES=['To do','In progress','Done'],PRIS=['P1','P2','P3','P4'],AREAS=['Clinical','Research','Education','Admin','Personal','Family'],LABELS=['Work','Personal'],SOURCES=['Manual','Voice','WhatsApp','Outlook'];
+const STATUSES=['To do','In progress','Waiting on someone','Done'],PRIS=['P1','P2','P3','P4'],AREAS=['Clinical','Research','Education','Admin','Personal','Family'],LABELS=['Work','Personal'],SOURCES=['Manual','Voice','WhatsApp','Outlook'];
 const PCOL={P1:'var(--p1)',P2:'var(--p2)',P3:'var(--p3)',P4:'var(--p4)'};
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],WDL=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
 const S={tasks:[],base:[],ver:0,loaded:false,lastLoad:0,view:'tasks',tab:'open',notes:null,docs:{},docTab:'perm',longFiles:null,longId:null,dupDone:{}};
@@ -54,11 +54,11 @@ async function signIn(){
    except while typing, in an open sheet, or on buttons that need the screen to themselves. At most one try every 5 minutes. */
 const canAuto=()=>!signing&&online()&&!T.get()&&!!ls.get('hint','')&&!!window.google?.accounts?.oauth2&&Date.now()-autoAt>3e5;
 document.addEventListener('click',e=>{if(!e.isTrusted||!canAuto()||!(e.target instanceof Element))return;
- if(e.target.closest('input,textarea,select,label,a,summary,#pCam,#pGal,#pCopy,#pPhotos,#toast,#connBtn,#refreshBtn')||document.activeElement?.matches('input,textarea,select')||!$('#ov').classList.contains('hide'))return;
+ if(e.target.closest('input,textarea,select,label,a,summary,#pCam,#pGal,#pCopy,#pShare,#pPhotos,#toast,#connBtn,#refreshBtn')||document.activeElement?.matches('input,textarea,select')||!$('#ov').classList.contains('hide'))return;
  autoAt=Date.now();signIn()});
 /* a read or save started by the same tap waits for the renewal instead of failing */
 async function getPass(){let t=T.get();if(t)return t;await sleep(0);if(signing)await Promise.race([signP,sleep(6e4)]);return T.get()}
-function connUI(){const n=qGet().length+padDirty(),on=online(),t=T.get(),b=$('#conn'),w=n?`${n} change${n===1?'':'s'} waiting to sync`:'';
+function connUI(){const n=qGet().length+padDirty()+hqN(),on=online(),t=T.get(),b=$('#conn'),w=n?`${n} change${n===1?'':'s'} waiting to sync`:'';
  b.classList.toggle('hide',!!t&&on);$('#connBtn').classList.toggle('hide',!on);
  $('#connTxt').textContent=on?(w||(canAuto()?'Tap anywhere to reconnect':'Not connected to Google')):('Offline'+(w?' · '+w:''))}
 async function gfetch(url,opt,server){
@@ -152,7 +152,7 @@ function flush(){if(S.fl)return S.fl;if(!online()||!T.get()||!qGet().length)retu
   S.syncedAt=qNow();saveBase();setSync('ok');overlay();renderTasksAll();connUI()};
  S.fl=(navigator.locks?navigator.locks.request('tn-q',work):work()).catch(e=>setSync('err',e)).finally(()=>{S.fl=null;if(S.stale){S.stale=false;loadTasks(true)}});return S.fl}
 async function loadTasks(quiet){connUI();if(!online()||!T.get()){if(!quiet&&!online())toast(errText({code:'offline'}));return}
- await flush();setSync('busy');
+ await flush();flushHab();setSync('busy');
  try{for(let n=0;n<3;n++){const v=S.ver,p=await call(GS,'get_values',{spreadsheetId:SHEET,range:'Tasks!A2:N'});if(S.ver!==v){await flush();continue}
    S.base=(p?.values||[]).map((r,i)=>rowToTask(r,i+2)).filter(t=>t.task);break}
   S.loaded=true;S.lastLoad=Date.now();S.syncedAt=qNow();saveBase();overlay();setSync('ok');$('#banner').classList.add('hide');renderTasksAll()}
@@ -174,7 +174,7 @@ document.addEventListener('click',e=>{const c=e.target.closest('[data-chk]');if(
 /* ---------- Tasks view ---------- */
 const TABS=[['open','Open'],['today','Today'],['shop','Shopping'],['upcoming','Upcoming'],['nodate','No date'],['done','Done']];
 function fillSel(id,first,arr){const el=$(id),v=el.value;el.innerHTML=`<option value="">${first}</option>`+arr.map(a=>`<option>${esc(a)}</option>`).join('');el.value=arr.includes(v)?v:''}
-function inTab(k,t,td){if(k==='shop')return isShop(t)&&isOpen(t);if(isShop(t))return false;switch(k){case 'open':return isOpen(t);case 'today':return isOpen(t)&&dD(t)&&dD(t)<=td;case 'upcoming':return isOpen(t)&&dD(t)>td;case 'nodate':return isOpen(t)&&!dD(t);case 'done':return !isOpen(t);default:return true}}
+function inTab(k,t,td){if(k==='shop')return isShop(t)&&isOpen(t);if(isShop(t))return false;switch(k){case 'open':return isOpen(t);case 'today':return isOpen(t)&&(dD(t)?dD(t)<=td:/^P[12]$/.test(t.priority));/* undated P1 and P2 count as today */case 'upcoming':return isOpen(t)&&dD(t)>td;case 'nodate':return isOpen(t)&&!dD(t);case 'done':return !isOpen(t);default:return true}}
 function renderTasks(){
  {const td=qToday();$('#tTabs').innerHTML=TABS.map(([k,l])=>{const n=S.loaded&&k!=='done'?S.tasks.filter(t=>inTab(k,t,td)).length:'';return `<button data-tab="${k}" aria-pressed="${S.tab===k}">${l}${n!==''?`<span class="tc">${n}</span>`:''}</button>`}).join('')}
  const shop=S.tab==='shop';$('#askBox').classList.toggle('hide',shop);$('#fBtn').classList.toggle('hide',shop);if(shop){$('#fPanel').classList.add('hide');$('#fBtn').setAttribute('aria-expanded','false');renderShop();return}
@@ -232,8 +232,12 @@ async function complete(t){
 async function reopen(t){try{commit([editOp(t,{B:'To do',N:''})]);toast(`Reopened · ${t.task}`)}catch(e){toast(errText(e),{err:1})}}
 function nextOcc(rule,due){const r=rule.toLowerCase(),base=(due||qToday()).slice(0,10),time=due&&due.length>10?due.slice(10):'';let n='';
  const days=WDL.map((w,i)=>r.includes(w)||r.includes(w.slice(0,3)+' ')?i:-1).filter(i=>i>=0);
- let m;if(m=r.match(/every (\d+) days?/))n=addDays(base,+m[1]);else if(/every day|daily/.test(r))n=addDays(base,1);else if(m=r.match(/every (\d+) weeks?/))n=addDays(base,7*m[1]);else if(days.length){for(let i=1;i<=7;i++){const c=addDays(base,i);if(days.includes(wday(c))){n=c;break}}}else if(/every week|weekly/.test(r))n=addDays(base,7);else if(/every month|monthly/.test(r)){const [y,mo,d]=base.split('-').map(Number);const last=new Date(Date.UTC(y,mo+1,0)).getUTCDate();n=utc2ymd(Date.UTC(y,mo,Math.min(d,last)))}else if(/every year|yearly|annual/.test(r)){const [y,mo,d]=base.split('-');n=`${+y+1}-${mo}-${d}`}
+ let m;if(m=r.match(/every (\d+) days?/))n=addDays(base,+m[1]);else if(/every day|daily/.test(r))n=addDays(base,1);else if(m=r.match(/every (\d+) weeks?/))n=addDays(base,7*m[1]);else if(days.length){for(let i=1;i<=7;i++){const c=addDays(base,i);if(days.includes(wday(c))){n=c;break}}}else if(/every week|weekly/.test(r))n=addDays(base,7);else if(/every month|monthly/.test(r)){const [y,mo,d]=base.split('-').map(Number);const len=k=>new Date(Date.UTC(y,k,0)).getUTCDate(),want=+(r.match(/on day (\d+)/)||r.match(/starting \d{4}-\d{2}-(\d{2})/)||[])[1]||0;
+  /* a month too short for the 29th to 31st moves only its own date: the next one goes back to the wanted day */
+  n=utc2ymd(Date.UTC(y,mo,Math.min(d===len(mo)&&want>d?want:d,len(mo+1))))}else if(/every year|yearly|annual/.test(r)){const [y,mo,d]=base.split('-');n=`${+y+1}-${mo}-${d}`}
  return n?n+time:''}
+/* the wanted day is noted in the rule the first time a short month would lose it */
+function keepDay(rule,due,nd){const a=+(due||'').slice(8,10),b=+nd.slice(8,10);return /every month|monthly/i.test(rule)&&!/on day \d|starting \d{4}-/i.test(rule)&&a>28&&b<a?rule.trim()+' on day '+a:''}
 function openRepeat(t){const nx=nextOcc(t.repeat,t.due),end=(t.repeat.match(/ending (\d{4}-\d{2}-\d{2})/)||[])[1],over=end&&nx&&nx.slice(0,10)>end;
  sheet(`<h2>Complete repeating task</h2><p style="margin-top:0"><b>${esc(t.task)}</b><br><span class="small muted">${esc(t.repeat)}</span></p>
  ${over?`<p>The series ends ${esc(end)}, so the whole task will be marked Done.</p>`:`<p class="small muted">This occurrence is logged as Done, and the task moves to its next date.</p><div class="fgrid"><label class="f">Next date<input type="date" id="rpD" value="${esc(nx.slice(0,10))}"></label><label class="f">Time<input type="time" id="rpT" value="${esc(nx.slice(11,16))}"></label></div>`}
@@ -241,7 +245,7 @@ function openRepeat(t){const nx=nextOcc(t.repeat,t.due),end=(t.repeat.match(/end
  $('#rpGo').onclick=async()=>{const now=qNow();const b=$('#rpGo');b.disabled=true;
   try{if(over)commit([editOp(t,{B:'Done',N:now})]);
    else{const d=$('#rpD').value;if(!d){toast('Pick the next date first',{err:1});b.disabled=false;return}const nd=d+($('#rpT').value?' '+$('#rpT').value:'');
-    commit([{k:'a',key:'n'+uid(),vals:taskToRow({...t,status:'Done',repeat:'',details:'Occurrence of: '+t.task,created:now,completed:now})},editOp(t,{D:nd})])}
+    commit([{k:'a',key:'n'+uid(),vals:taskToRow({...t,status:'Done',repeat:'',details:'Occurrence of: '+t.task,created:now,completed:now})},editOp(t,{D:nd,...(d===nx.slice(0,10)&&keepDay(t.repeat,t.due,d)?{I:keepDay(t.repeat,t.due,d)}:{})})])}
    closeSheet();toast(`Done · ${t.task}`)}catch(e){b.disabled=false;toast(errText(e),{err:1})}}}
 
 /* ---------- editor ---------- */
@@ -476,14 +480,15 @@ const H={loaded:false,tab:'today',day:null,hab:[],sets:[],mach:[],bw:[],meds:[],
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isNaN(n)?'':n};
 const fmtW=w=>w===''||w==null?'':String(+(+w).toFixed(2));
 const hm=v=>{v=String(v??'').trim();const m=v.match(/^(\d{1,2}):(\d{2})/);return m?`${m[1].padStart(2,'0')}:${m[2]}`:v};
-async function loadHealth(quiet){if(hDirty.size)return;if(!HL){$('#hForm').innerHTML=`<div class="empty">${esc(errText({code:'signin'}))}</div>`;return}
- try{const [a,b,c,d,m]=await Promise.all(["Habits!A2:P","'Gym sets'!A2:J","Machines!A2:E","'Body weight'!A2:C","Medications!A2:I"].map(r=>call(GS,'get_values',{spreadsheetId:HL,range:r}).catch(e=>r.startsWith('Med')?{values:[]}:Promise.reject(e))));
+async function loadHealth(quiet,again=0){if(!HL){$('#hForm').innerHTML=`<div class="empty">${esc(errText({code:'signin'}))}</div>`;return}
+ try{await flushHab();const v0=hV;const [a,b,c,d,m]=await Promise.all(["Habits!A2:P","'Gym sets'!A2:J","Machines!A2:E","'Body weight'!A2:C","Medications!A2:I"].map(r=>call(GS,'get_values',{spreadsheetId:HL,range:r}).catch(e=>r.startsWith('Med')?{values:[]}:Promise.reject(e))));
+  if(hV!==v0&&again<3)return loadHealth(quiet,again+1);/* a habit was changed or saved meanwhile */
   H.meds=(m?.values||[]).map((r,i)=>({row:i+2,date:normDate(r[0]).slice(0,10),time:String(r[1]??'').trim(),med:String(r[2]??'').trim(),dose:num(r[3]),site:String(r[4]??'').trim(),fx:String(r[5]??'').trim(),notes:String(r[6]??'').trim(),src:String(r[7]??'').trim()})).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.src!=='Removed');
   H.hab=(a?.values||[]).map((r,i)=>{const o={row:i+2};HF.forEach((k,j)=>o[k]=String(r[j]??'').trim());o.date=normDate(o.date).slice(0,10);o.bed=hm(o.bed);o.wake=hm(o.wake);return o}).filter(o=>/^\d{4}-\d{2}-\d{2}$/.test(o.date));
   H.sets=(b?.values||[]).map((r,i)=>{const o={row:i+2};GF.forEach((k,j)=>o[k]=String(r[j]??'').trim());o.date=normDate(o.date).slice(0,10);o.w=num(o.w);o.reps=num(o.reps);return o}).filter(o=>o.ex&&o.src!=='Removed');
   H.mach=(c?.values||[]).map((r,i)=>({row:i+2,name:String(r[0]??'').trim(),group:String(r[1]??'').trim(),setting:String(r[2]??'').trim(),notes:String(r[3]??'').trim(),added:String(r[4]??'').trim()})).filter(m=>m.name);
   H.bw=(d?.values||[]).map(r=>({date:normDate(r[0]).slice(0,10),w:num(r[1]),notes:String(r[2]??'').trim()})).filter(x=>x.date&&x.w!=='');
-  H.loaded=true;renderHealth()}
+  hOverlay();H.loaded=true;renderHealth()}
  catch(e){if(!H.loaded)$('#hForm').innerHTML=`<div class="empty">${esc(errText(e))}</div>`;if(!quiet)toast(errText(e),{err:1})}}
 function renderHealth(){$('#hTabs').innerHTML=[['today','Today'],['gym','Gym'],['progress','Progress']].map(([k,l])=>`<button data-ht="${k}" aria-pressed="${H.tab===k}">${l}</button>`).join('');
  $('#hToday').classList.toggle('hide',H.tab!=='today');$('#hGym').classList.toggle('hide',H.tab!=='gym');$('#hProg').classList.toggle('hide',H.tab!=='progress');
@@ -508,12 +513,22 @@ $('#hPrev').onclick=()=>{H.day=addDays(H.day||qToday(),-1);renderDay()};
 $('#hNext').onclick=()=>{const n=addDays(H.day||qToday(),1);if(n<=qToday()){H.day=n;renderDay()}};
 $('#hForm').addEventListener('click',e=>{const b=e.target.closest('[data-hk]');if(!b)return;const o=habOf(H.day)||{},k=b.dataset.hk,v=o[k]===b.dataset.hv?'':b.dataset.hv;setHab(H.day,{[k]:v},true);renderDay()});
 $('#hForm').addEventListener('change',e=>{const i=e.target.closest('[data-hi]');if(!i)return;setHab(H.day,{[i.dataset.hi]:i.value.trim()},true);const f=document.activeElement?.dataset?.hi;renderDay();if(f)$(`#hForm [data-hi="${f}"]`)?.focus()});
-let hT=null,hQ=Promise.resolve();const hDirty=new Set();
-function setHab(date,patch,clear){let o=habOf(date);if(!o){o={date};H.hab.push(o)}for(const [k,v] of Object.entries(patch)){if(v===''&&!clear)continue;o[k]=String(v)}hDirty.add(date);$('#hSaved').textContent='Saving…';clearTimeout(hT);hT=setTimeout(flushHab,900);return o}
-function flushHab(){const ds=[...hDirty];hDirty.clear();hQ=hQ.then(async()=>{try{for(const d of ds)await saveHabRow(d);$('#hSaved').textContent=`Saved ${qNow().slice(11)}`}catch(e){$('#hSaved').textContent='';toast(errText(e),{err:1});loadHealth(true)}});return hQ}
-async function saveHabRow(date){const o=habOf(date);if(!o)return;if(!HF.length)throw {code:'no_settings'};o.upd=qNow();const vals=HF.map(k=>k==='notes'?guard(o[k]||''):(o[k]||''));
- if(o.row){const p=await call(GS,'get_values',{spreadsheetId:HL,range:`Habits!A${o.row}`});if(normDate(p?.values?.[0]?.[0]).slice(0,10)!==date){await loadHealth(true);throw {code:'moved'}}await call(GS,'update_values',{spreadsheetId:HL,range:`Habits!A${o.row}:P${o.row}`,values:[vals]})}
- else{const p=await call(GS,'append_values',{spreadsheetId:HL,range:'Habits!A:P',values:[vals]});const u=p?.updates||p?.content?.updates||p?.content||p||{};const m=String(u.updatedRange||'').match(/![A-Z]+(\d+)/);if(m)o.row=+m[1];else{const r=await call(GS,'get_values',{spreadsheetId:HL,range:'Habits!A2:A'});const i=(r?.values||[]).findIndex(x=>normDate(x[0]).slice(0,10)===date);if(i>=0)o.row=i+2}}}
+/* every habit change is kept on this device until the sheet has it: {date:{field:value}} */
+let hT=null,hV=0,hBusy=null;const hqGet=()=>ls.get('hq',{}),hqN=()=>Object.keys(hqGet()).length;
+const hqSet=q=>{try{localStorage.setItem('tn:hq',J(q));return true}catch{return false}};
+function hOverlay(){for(const [date,c] of Object.entries(hqGet())){let o=habOf(date);if(!o){o={date};H.hab.push(o)}Object.assign(o,c)}}
+function setHab(date,patch,clear){let o=habOf(date);if(!o){o={date};H.hab.push(o)}const q=hqGet(),c=q[date]||(q[date]={});for(const [k,v] of Object.entries(patch)){if(v===''&&!clear)continue;c[k]=o[k]=String(v)}hV++;
+ if(!hqSet(q))toast('This device is out of storage, so this change could not be kept.',{err:1});$('#hSaved').textContent='Saving…';clearTimeout(hT);hT=setTimeout(flushHab,900);connUI();return o}
+function flushHab(){clearTimeout(hT);if(hBusy)return hBusy.then(()=>hqN()&&!hErr?flushHab():0);if(!hqN())return Promise.resolve();
+ const el=$('#hSaved');if(!online()||!T.get()){el.textContent='Saved here · syncs when connected';connUI();return Promise.resolve()}
+ hErr=null;const work=async()=>{for(const date of Object.keys(hqGet())){const c=hqGet()[date];if(!c)continue;await saveHabRow(date,c);const q=hqGet(),now=q[date]||{};for(const k in c)if(now[k]===c[k])delete now[k];if(!Object.keys(now).length)delete q[date];hqSet(q);hV++}};
+ hBusy=(navigator.locks?navigator.locks.request('tn-hq',work):work()).then(()=>{el.textContent=hqN()?'Saving…':`Saved ${qNow().slice(11)}`},e=>{hErr=e;el.textContent='Saved here · not in the sheet yet';if(!['offline','signin'].includes(e?.code))toast('Saved here, not synced yet. '+errText(e),{err:1})}).finally(()=>{hBusy=null;connUI()});return hBusy}
+let hErr=null;
+/* finds the day's row and writes only the changed cells, so changes made elsewhere stay */
+async function saveHabRow(date,c){if(!HF.length||!HL)throw {code:'no_settings'};const set={...c,upd:qNow()},val=k=>k==='notes'?guard(set[k]||''):(set[k]||'');
+ const p=await call(GS,'get_values',{spreadsheetId:HL,range:'Habits!A2:A'}),i=(p?.values||[]).findIndex(x=>normDate(x[0]).slice(0,10)===date);
+ if(i<0){await call(GS,'append_values',{spreadsheetId:HL,range:'Habits!A:P',values:[HF.map(k=>k==='date'?date:val(k))]});return}
+ await call(GS,'batch_values',{spreadsheetId:HL,data:HF.map((k,n)=>k!=='date'&&k in set?{range:`Habits!${String.fromCharCode(65+n)}${i+2}`,values:[[val(k)]]}:0).filter(Boolean)})}
 
 /* Gym */
 const exKey=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
@@ -609,22 +624,32 @@ async function idb(store,mode,f){const d=await padDB();return new Promise((res,r
 const phKey=(p,n)=>p+'/'+n,phGet=(p,n)=>idb('photos','readonly',s=>s.get(phKey(p,n))),phPut=(p,n,b)=>idb('photos','readwrite',s=>s.put(b,phKey(p,n))),phDel=(p,n)=>idb('photos','readwrite',s=>s.delete(phKey(p,n)));
 const padGet=id=>{try{return JSON.parse(localStorage.getItem(PD+id))}catch{return null}};
 function padPut(p){try{localStorage.setItem(PD+p.id,JSON.stringify(p));return true}catch{toast('This device is out of storage, so the pad could not be saved. Copy your text somewhere safe.',{err:1});return false}}
-const padAll=()=>Object.keys(localStorage).filter(k=>k.startsWith(PD)).map(k=>padGet(k.slice(PD.length))).filter(Boolean).sort((a,b)=>b.at-a.at);
+const padEd=p=>p.ed||p.at;/* last edited */
+const padAll=()=>Object.keys(localStorage).filter(k=>k.startsWith(PD)).map(k=>padGet(k.slice(PD.length))).filter(Boolean).sort((a,b)=>padEd(b)-padEd(a));
+/* a photo's description may have several lines; its first line stands in where only one fits */
+const capLine=c=>String(c||'').split('\n').map(s=>s.trim()).find(Boolean)||'';
 const padEmpty=p=>!p.text.trim()&&!p.photos.length;
-const padTitle=p=>(p.text.split('\n').map(s=>s.replace(/\[Photo \d+\]/g,'').trim()).find(Boolean)||p.photos.find(x=>x.cap)?.cap||(p.photos.length?'Photos':'New pad'));
+const padTitle=p=>(p.text.split('\n').map(s=>s.replace(/\[Photo \d+\]/g,'').trim()).find(Boolean)||p.photos.map(x=>capLine(x.cap)).find(Boolean)||(p.photos.length?'Photos':'New pad'));
 const padDirty=()=>padAll().filter(p=>p.dirty&&(p.rev||!padEmpty(p))).length+ls.get('paddel',[]).length;
-function padNew(text='',photos=[]){const now=Date.now(),q=qParts(),s=String(new Date().getSeconds()).padStart(2,'0');const p={id:uid(),at:now,code:`${q.year}-${q.month}-${q.day} ${q.hour}${q.minute}${s}`,text,photos,next:photos.length+1,v:1,dirty:true,rev:'',file:'',gone:[]};padPut(p);return p}
+function padNew(text='',photos=[]){const now=Date.now(),q=qParts(),s=String(new Date().getSeconds()).padStart(2,'0');const p={id:uid(),at:now,ed:now,code:`${q.year}-${q.month}-${q.day} ${q.hour}${q.minute}${s}`,text,photos,next:photos.length+1,v:1,dirty:true,rev:'',file:'',gone:[]};padPut(p);return p}
 /* change one pad: always from the stored copy, so a sync running meanwhile is never overwritten */
-function padEdit(id,f){const p=padGet(id);if(!p)return null;f(p);delete p.auto;p.v++;p.dirty=true;padPut(p);padSoon();return p}
+function padEdit(id,f){const p=padGet(id);if(!p)return null;f(p);delete p.auto;p.ed=Date.now();p.v++;p.dirty=true;padPut(p);padSoon();return p}
 function padSoon(ms=3000){clearTimeout(P.t);P.t=setTimeout(syncPads,ms);padStat()}
 function padStat(m){const el=$('#pStat'),p=padGet(P.id);if(!el||!p)return;el.textContent=m||(padEmpty(p)&&!p.rev?'':p.dirty?(P.sync?'Copying to Drive…':!online()?'Saved here · offline':!T.get()?'Saved here · connect to copy to Drive':'Saved here'):'Saved here and in Drive')}
 function padUrl(id,n,b){const k=phKey(id,n);if(P.urls.has(k))return P.urls.get(k);const u=URL.createObjectURL(b);P.urls.set(k,u);return u}
 function padUnUrl(id,n){const k=phKey(id,n),u=P.urls.get(k);if(u){URL.revokeObjectURL(u);P.urls.delete(k)}}
 function padTabs(){$('#pTabs').innerHTML=padAll().map(p=>`<button data-pad="${esc(p.id)}" aria-pressed="${p.id===P.id}">${esc(padTitle(p).slice(0,22))}</button>`).join('')}
-function openPad(id,focus){P.id=id;ls.set('padid',id);const p=padGet(id);$('#pText').value=p.text;padTabs();padPhotos();padStat();$('#pTabs [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});if(focus){const t=$('#pText');t.focus({preventScroll:true});t.setSelectionRange(t.value.length,t.value.length)}}
+const padWhen=p=>new Date(padEd(p)).toLocaleString('en-GB',{timeZone:'Asia/Qatar',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+/* search: every word must be in the pad's text or its photo descriptions */
+const padSrchOff=()=>{$('#pq').value='';$('#pqRow').classList.add('hide');padSearch();srchSync()};
+function padSearch(){const q=$('#pq').value.toLowerCase().split(/\s+/).filter(Boolean),box=$('#pRes');$('#v-pad').classList.toggle('srch',!!q.length);if(!q.length){box.innerHTML='';return}
+ const hits=padAll().filter(p=>{const t=(p.text+'\n'+p.photos.map(x=>x.cap).join('\n')).toLowerCase();return q.every(w=>t.includes(w))});
+ box.innerHTML=hits.length?hits.map(p=>{const ls=[...p.text.split('\n').map(l=>[l,'']),...p.photos.flatMap(x=>x.cap.split('\n').map(l=>[l,`Photo ${x.n}: `]))].filter(([l])=>l.trim()),m=ls.find(([l])=>q.every(w=>l.toLowerCase().includes(w)))||ls.find(([l])=>q.some(w=>l.toLowerCase().includes(w)))||['',''],at=Math.max(0,m[0].toLowerCase().indexOf(q.find(w=>m[0].toLowerCase().includes(w))||'')-40);
+  return `<button class="btn shp" data-ps="${esc(p.id)}"><b>${esc(padTitle(p).slice(0,50))}</b><span class="small">${esc(m[1]+(at?'…':'')+m[0].slice(at,at+140).trim())}</span><span class="small muted">${esc(padWhen(p))}</span></button>`}).join(''):'<div class="empty">No pad matches.</div>'}
+function openPad(id,focus){if($('#pq').value||!$('#pqRow').classList.contains('hide'))padSrchOff();P.id=id;ls.set('padid',id);const p=padGet(id);$('#pText').value=p.text;padTabs();padPhotos();padStat();$('#pTabs [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});if(focus){const t=$('#pText');t.focus({preventScroll:true});t.setSelectionRange(t.value.length,t.value.length)}}
 function renderPad(focus){let id=P.id||ls.get('padid','');if(!id||!padGet(id))id=padAll()[0]?.id;if(!id){const p=padNew();p.auto=1;padPut(p);id=p.id}openPad(id,focus)}
 async function padPhotos(){const id=P.id,p=padGet(id),box=$('#pPhotos');if(!p)return;
- box.innerHTML=p.photos.map(x=>`<div class="pcard" data-ph="${x.n}"><button class="pimg" data-pv="${x.n}" aria-label="Open photo ${x.n}"><span>…</span></button><div class="pmeta"><div class="row" style="flex-wrap:nowrap"><button class="chipb" data-pi="${x.n}" title="Add [Photo ${x.n}] to the text">Photo ${x.n}</button><span class="grow"></span><button class="pdel" data-pd="${x.n}" aria-label="Remove photo ${x.n}">×</button></div><input type="text" data-pc="${x.n}" value="${esc(x.cap)}" placeholder="Caption (optional)" aria-label="Caption for photo ${x.n}"></div></div>`).join('');
+ box.innerHTML=p.photos.map(x=>`<div class="pcard" data-ph="${x.n}"><button class="pimg" data-pv="${x.n}" aria-label="Open photo ${x.n}"><span>…</span></button><div class="pmeta"><div class="row" style="flex-wrap:nowrap"><button class="chipb" data-pi="${x.n}" title="Add [Photo ${x.n}] to the text">Photo ${x.n}</button><span class="grow"></span><button class="pdel" data-pd="${x.n}" aria-label="Remove photo ${x.n}">×</button></div><textarea rows="2" data-pc="${x.n}" placeholder="Describe this photo…" aria-label="Description of photo ${x.n}">\n${esc(x.cap)}</textarea></div></div>`).join('');
  for(const x of p.photos){const b=await phGet(id,x.n).catch(()=>null);if(P.id!==id)return;const el=box.querySelector(`[data-pv="${x.n}"]`);if(!el)continue;if(!b){el.innerHTML='<span>Not on this device yet</span>';continue}const im=new Image();im.alt=x.cap||'Photo '+x.n;im.src=padUrl(id,x.n,b);el.replaceChildren(im)}}
 async function shrink(file){let bm;try{bm=await createImageBitmap(file,{imageOrientation:'from-image'})}catch{throw new Error('This photo type cannot be read here.')}
  const k=Math.min(1,2200/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(bm.width*k));c.height=Math.max(1,Math.round(bm.height*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0,c.width,c.height);bm.close();
@@ -632,21 +657,44 @@ async function shrink(file){let bm;try{bm=await createImageBitmap(file,{imageOri
 async function addPhotos(id,files,caps=[]){let ok=0;for(const [i,f] of [...files].entries()){try{const b=await shrink(f),p=padGet(id);if(!p)return ok;const n=p.next;await phPut(id,n,b);padEdit(id,q=>{q.photos.push({n,cap:caps[i]||'',file:''});q.next=n+1});ok++}catch(e){toast(e?.message||'The photo could not be added.',{err:1})}}
  if(P.id===id){padPhotos();padTabs()}return ok}
 $('#pText').addEventListener('input',e=>{const v=e.target.value,a=padGet(P.id);if(!a){P.id=padNew(v).id;ls.set('padid',P.id);padTabs();return}const t0=padTitle(a),p=padEdit(P.id,q=>{q.text=v});if(padTitle(p)!==t0)padTabs()});
+$('#pq').addEventListener('input',padSearch);
+$('#pRes').addEventListener('click',e=>{const b=e.target.closest('[data-ps]');if(!b)return;const q=$('#pq').value.toLowerCase().split(/\s+/).filter(Boolean),id=b.dataset.ps;if(!padGet(id)){padSearch();return}openPad(id);window.scrollTo(0,0);
+ /* show the match: marked in the text, or the photo whose description has it */
+ const t=$('#pText'),v=t.value.toLowerCase(),w=q.find(x=>v.includes(x));if(w){const i=v.indexOf(w);t.setSelectionRange(i,i+w.length);t.focus()}else{const x=padGet(id).photos.find(y=>q.some(z=>y.cap.toLowerCase().includes(z)));if(x)$(`#pPhotos [data-ph="${x.n}"]`)?.scrollIntoView({block:'center'})}});
 $('#pTabs').addEventListener('click',e=>{const b=e.target.closest('[data-pad]');if(b)openPad(b.dataset.pad)});
 function newPad(){const e=padAll().find(padEmpty);openPad((e||padNew()).id,true)}
 $('#pNew').onclick=newPad;
 $('#pCam').onclick=()=>$('#pCamIn').click();$('#pGal').onclick=()=>$('#pGalIn').click();
 for(const k of ['#pCamIn','#pGalIn'])$(k).addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)await addPhotos(P.id,fs)});
 $('#pText').addEventListener('paste',e=>{const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(fs.length){e.preventDefault();addPhotos(P.id,fs)}});
-$('#pCopy').onclick=()=>{const t=$('#pText').value;if(!t){toast('Nothing to copy');return}navigator.clipboard.writeText(t).then(()=>toast('Text copied'),()=>{$('#pText').select();toast('Select the text and copy it.')})};
+/* the whole pad as text: what was written, then the photo descriptions */
+const padText=p=>[p.text.trimEnd(),p.photos.filter(x=>x.cap.trim()).map(x=>`Photo ${x.n}: ${x.cap.trim()}`).join('\n')].filter(x=>x.trim()).join('\n\n');
+$('#pCopy').onclick=()=>{const p=padGet(P.id),t=p?padText(p):'';if(!t){toast('Nothing to copy');return}navigator.clipboard.writeText(t).then(()=>toast(p.photos.some(x=>x.cap.trim())?'Text and photo descriptions copied':'Text copied'),()=>{$('#pText').select();toast('Select the text and copy it.')})};
+$('#pShare').classList.toggle('hide',!navigator.share);
+$('#pShare').onclick=async()=>{const p=padGet(P.id);if(!p||padEmpty(p)){toast('Nothing to share');return}
+ const files=[];for(const x of p.photos){const b=await phGet(p.id,x.n).catch(()=>null);if(b)files.push(new File([b],`Photo ${x.n}.jpg`,{type:'image/jpeg'}))}
+ const d={title:padTitle(p)},t=padText(p),ok=files.length&&navigator.canShare?.({files});if(t)d.text=t;if(ok)d.files=files;const miss=p.photos.length-(ok?files.length:0);
+ if(!t&&!ok){toast('The photos cannot be shared from this device.',{err:1});return}
+ if(miss)toast(`${miss} photo${miss>1?'s':''} could not be included`);
+ try{await navigator.share(d)}catch(e){if(e?.name!=='AbortError')toast('Sharing did not work here. Use Copy instead.',{err:1})}};
 function insertAt(s){const t=$('#pText'),a=t.selectionStart,b=t.selectionEnd,v=t.value,pre=a&&!/\s$/.test(v.slice(0,a))?' ':'';t.setRangeText(pre+s+(/^\s/.test(v.slice(b))?'':' '),a,b,'end');t.dispatchEvent(new Event('input'));t.focus()}
+/* photo zoom: pinch, tap, Ctrl + wheel or the buttons; one finger moves the photo */
+function zoomPhoto(box,im,btns){let k=1,base=0,pin=null;
+ const to=(nk,cx,cy)=>{if(!base)base=im.getBoundingClientRect().width;if(!base)return;nk=Math.min(8,Math.max(1,nk));const b=box.getBoundingClientRect(),r=im.getBoundingClientRect();cx??=b.left+b.width/2;cy??=b.top+b.height/2;const fx=(cx-r.left)/r.width,fy=(cy-r.top)/r.height;
+  k=nk;im.style.maxWidth=k>1?'none':'';im.style.width=k>1?base*k+'px':'';if(k===1)base=0;const c=box.getBoundingClientRect(),q=im.getBoundingClientRect();box.scrollLeft+=q.left+fx*q.width-Math.min(c.right,Math.max(c.left,cx));box.scrollTop+=q.top+fy*q.height-Math.min(c.bottom,Math.max(c.top,cy));im.style.cursor=k>1?'zoom-out':'zoom-in';btns[0].disabled=k<=1;btns[1].disabled=k>=8};
+ const two=e=>{const [a,b]=e.touches;return {d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2}};
+ box.addEventListener('touchstart',e=>{if(e.touches.length===2){e.preventDefault();pin={d:two(e).d||1,k}}},{passive:false});
+ box.addEventListener('touchmove',e=>{if(pin&&e.touches.length===2){e.preventDefault();const t=two(e);to(pin.k*t.d/pin.d,t.x,t.y)}},{passive:false});
+ for(const n of ['touchend','touchcancel'])box.addEventListener(n,e=>{if(e.touches.length<2)pin=null});
+ box.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();to(k*Math.exp(-e.deltaY/300),e.clientX,e.clientY)}},{passive:false});
+ im.addEventListener('click',e=>to(k>1?1:3,e.clientX,e.clientY));btns[0].onclick=()=>to(k/1.6);btns[1].onclick=()=>to(k*1.6);btns[0].disabled=true;im.style.cursor='zoom-in'}
 async function viewPhoto(n){const id=P.id,p=padGet(id),x=p?.photos.find(y=>y.n===n);if(!x){toast(`Photo ${n} was removed`);return}const b=await phGet(id,n);if(!b){toast('This photo is not on this device yet. Connect to load it.');return}
- sheet(`<div class="pfull"></div><div class="row" style="margin-top:12px"><span class="grow small muted">Photo ${n}${x.cap?' · '+esc(x.cap):''}</span><button class="btn pri" data-close>Close</button></div>`);const im=new Image();im.alt=x.cap||'Photo '+n;im.src=padUrl(id,n,b);$('#sheet .pfull').append(im)}
+ sheet(`<div class="pfull"></div>${x.cap.trim()?`<div class="pdesc">${esc(x.cap.trim())}</div>`:''}<div class="row" style="margin-top:12px"><span class="grow small muted">Photo ${n}</span><button class="ib" id="pzO" aria-label="Zoom out">−</button><button class="ib" id="pzI" aria-label="Zoom in">+</button><button class="btn pri" data-close>Close</button></div>`);const im=new Image();im.alt=x.cap||'Photo '+n;im.src=padUrl(id,n,b);$('#sheet .pfull').append(im);zoomPhoto($('#sheet .pfull'),im,[$('#pzO'),$('#pzI')])}
 $('#pPhotos').addEventListener('click',e=>{const g=k=>e.target.closest(`[data-${k}]`);let b;
  if(b=g('pv'))viewPhoto(+b.dataset.pv);else if(b=g('pi'))insertAt(`[Photo ${b.dataset.pi}]`);
  else if(b=g('pd')){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Remove?';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';b.textContent='×'}},3500);return}
   const n=+b.dataset.pd,id=P.id;padEdit(id,p=>{const x=p.photos.find(y=>y.n===n);if(x?.file)p.gone.push(x.file);p.photos=p.photos.filter(y=>y.n!==n)});phDel(id,n).catch(()=>{});padUnUrl(id,n);padPhotos();padTabs()}});
-$('#pPhotos').addEventListener('input',e=>{const i=e.target.closest('[data-pc]');if(i)padEdit(P.id,p=>{const x=p.photos.find(y=>y.n===+i.dataset.pc);if(x)x.cap=i.value.replace(/\s*\n\s*/g,' ')})});
+$('#pPhotos').addEventListener('input',e=>{const i=e.target.closest('[data-pc]');if(i)padEdit(P.id,p=>{const x=p.photos.find(y=>y.n===+i.dataset.pc);if(x)x.cap=i.value})});
 /* a tap on [Photo 2] or a link while not typing opens it */
 {let quiet=false;const t=$('#pText');t.addEventListener('pointerdown',e=>{const vv=window.visualViewport,kb=vv&&vv.height<innerHeight*.8;quiet=document.activeElement!==t||(e.pointerType==='touch'&&!kb)});
  t.addEventListener('click',()=>{if(!quiet||t.selectionStart!==t.selectionEnd)return;const c=t.selectionStart;for(const m of t.value.matchAll(/\[Photo (\d+)\]|https?:\/\/[^\s<>"]+/g)){if(c<=m.index||c>=m.index+m[0].length)continue;if(m[1]){t.blur();viewPhoto(+m[1])}else{const u=m[0].replace(/[).,;:!?'\]]+$/,'');toast(u.length>60?u.slice(0,57)+'…':u,{act:['Open link',()=>window.open(u,'_blank','noopener')]})}return}})}
@@ -655,31 +703,33 @@ async function wipePad(p){for(const x of p.photos){padUnUrl(p.id,x.n);await phDe
 function endUndo(){const u=P.undo;if(!u)return;P.undo=null;clearTimeout(u.t);wipePad(u.p);padSoon(100)}
 $('#pClear').onclick=()=>{endUndo();const p=padGet(P.id);if(!p)return;if(padEmpty(p)&&!p.rev){if(padAll().length>1){localStorage.removeItem(PD+p.id);P.id=null;renderPad()}return}
  ls.set('paddel',[...ls.get('paddel',[]),{id:p.id,at:Date.now()+5500,ph:p.photos.map(x=>x.n)}]);localStorage.removeItem(PD+p.id);P.id=null;renderPad();
- P.undo={p,t:setTimeout(endUndo,5500)};toast('Pad cleared',{undo:()=>{if(!P.undo||P.undo.p.id!==p.id)return;clearTimeout(P.undo.t);P.undo=null;ls.set('paddel',ls.get('paddel',[]).filter(x=>x.id!==p.id));padPut(p);openPad(p.id)},ms:5000})};
+ P.undo={p,t:setTimeout(endUndo,5500)};toast(p.file?'Pad cleared · its Drive copy goes to the bin':'Pad cleared',{undo:()=>{if(!P.undo||P.undo.p.id!==p.id)return;clearTimeout(P.undo.t);P.undo=null;ls.set('paddel',ls.get('paddel',[]).filter(x=>x.id!==p.id));padPut(p);openPad(p.id)},ms:5000})};
 
 /* ---------- pads in Drive ---------- */
 const dget=(u,o)=>gfetch(u,o||{},GDR);
-async function ddel(id){try{await dget(`${DF}/${id}`,{method:'DELETE',as:'text'})}catch(e){if(e.status!==404)throw e}}
+/* to Drive's bin, where it can be restored for 30 days; a restored pad comes back at the next sync */
+async function ddel(id){try{await dget(`${DF}/${id}?fields=id`,{method:'PATCH',body:JSON.stringify({trashed:true})})}catch(e){if(e.status!==404)throw e}}
 function dput(meta,blob,id){const B='tn'+uid(),body=new Blob([`--${B}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${B}\r\nContent-Type: ${blob.type}\r\n\r\n`,blob,`\r\n--${B}--`]);
  return dget(`${UF}${id?'/'+id:''}?uploadType=multipart&fields=id`,{method:id?'PATCH':'POST',body,raw:true,headers:{'Content-Type':'multipart/related; boundary='+B}})}
-async function dlist(q){const out=[];let pt='';do{const s=new URLSearchParams({q,pageSize:'1000',spaces:'drive',fields:'nextPageToken,files(id,name,createdTime,appProperties)'});if(pt)s.set('pageToken',pt);const r=await dget(`${DF}?${s}`);out.push(...(r.files||[]));pt=r.nextPageToken||''}while(pt);return out}
+async function dlist(q){const out=[];let pt='';do{const s=new URLSearchParams({q,pageSize:'1000',spaces:'drive',fields:'nextPageToken,files(id,name,createdTime,modifiedTime,appProperties)'});if(pt)s.set('pageToken',pt);const r=await dget(`${DF}?${s}`);out.push(...(r.files||[]));pt=r.nextPageToken||''}while(pt);return out}
 async function padFolder(acct){const c=ls.get('padfolder',null);if(c?.acct===acct){try{const f=await dget(`${DF}/${c.id}?fields=id,trashed`);if(!f.trashed)return c.id}catch(e){if(e.status!==404)throw e}}
  const f=(await dlist("mimeType='application/vnd.google-apps.folder' and trashed=false and appProperties has {key='tnpads' and value='1'}")).sort((a,b)=>a.createdTime<b.createdTime?-1:1)[0]||await dget(DF+'?fields=id',{method:'POST',body:JSON.stringify({name:'Scratch pads',mimeType:'application/vnd.google-apps.folder',appProperties:{tnpads:'1'}})});
  ls.set('padfolder',{id:f.id,acct});return f.id}
 const fname=s=>s.replace(/[\\/:*?"<>|\n\r\t]+/g,' ').trim().slice(0,60);
 const phName=(p,n)=>`${p.code} - Photo ${n}.jpg`;
-const padFile=p=>p.text+(p.photos.length?SEP+p.photos.map(x=>`Photo ${x.n}: ${x.cap}`).join('\n')+`\n(Photo files are named "${p.code} - Photo N.jpg")\n`:'');
-function padParse(s,has){if(!has)return {text:s,caps:{}};const i=s.lastIndexOf(SEP);if(i<0)return {text:s,caps:{}};const caps={};for(const m of s.slice(i+SEP.length).matchAll(/^Photo (\d+): ?(.*)$/gm))caps[m[1]]=m[2];return {text:s.slice(0,i),caps}}
+/* further lines of a description are indented by two spaces, so they are never read as the next photo or as pad text */
+const padFile=p=>p.text+(p.photos.length?SEP+p.photos.map(x=>`Photo ${x.n}: ${x.cap.replace(/\n/g,'\n  ')}`).join('\n')+`\n(Photo files are named "${p.code} - Photo N.jpg")\n`:'');
+function padParse(s,has){if(!has)return {text:s,caps:{}};const i=s.lastIndexOf(SEP);if(i<0)return {text:s,caps:{}};const caps={};let k=null;for(const l of s.slice(i+SEP.length).split('\n')){const m=l.match(/^Photo (\d+): ?([^]*)$/);if(m)caps[k=m[1]]=m[2];else if(k!==null&&l.startsWith('  '))caps[k]+='\n'+l.slice(2);else k=null}return {text:s.slice(0,i),caps}}
 async function pullPad(id,rf,phs){const ap=rf.appProperties||{},raw=await dget(`${DF}/${rf.id}?alt=media`,{as:'text'}),{text,caps}=padParse(raw,ap.ph==='1'),old=padGet(id),photos=[];
  for(const f of phs.filter(x=>caps[x.appProperties.n]!==undefined).sort((a,b)=>a.appProperties.n-b.appProperties.n)){const n=+f.appProperties.n,had=old?.photos.find(x=>x.n===n);if(had?.file!==f.id||!(await phGet(id,n))){const b=await dget(`${DF}/${f.id}?alt=media`,{as:'blob'});padUnUrl(id,n);await phPut(id,n,b)}photos.push({n,cap:caps[n],file:f.id})}
  const now=padGet(id);if(now&&(now.dirty||now.v!==old?.v))return false;/* edited while loading: next round decides */
  for(const x of old?.photos||[])if(!photos.some(y=>y.n===x.n)){padUnUrl(id,x.n);await phDel(id,x.n)}
- padPut({id,at:+ap.at||Date.parse(rf.createdTime)||Date.now(),code:ap.code||'',text,photos,next:Math.max(+ap.next||1,...photos.map(x=>x.n+1)),v:(old?.v||0)+1,dirty:false,rev:ap.rev||'',file:rf.id,gone:[],acct:P.acct});
+ padPut({id,at:+ap.at||Date.parse(rf.createdTime)||Date.now(),ed:+ap.ed||Date.parse(rf.modifiedTime)||+ap.at||Date.now(),code:ap.code||'',text,photos,next:Math.max(+ap.next||1,...photos.map(x=>x.n+1)),v:(old?.v||0)+1,dirty:false,rev:ap.rev||'',file:rf.id,gone:[],acct:P.acct});
  if(P.id===id&&S.view==='pad'){const t=$('#pText'),a=t.selectionStart,foc=document.activeElement===t;t.value=text;if(foc)t.setSelectionRange(Math.min(a,text.length),Math.min(a,text.length));padPhotos()}return true}
 async function pushPad(id,folder,phs){let p=padGet(id);if(!p)return;const v=p.v;
  for(const g of p.gone)await ddel(g);
  for(const x of p.photos){if(x.file)continue;let f=phs.find(y=>+y.appProperties.n===x.n)?.id;if(!f){const b=await phGet(id,x.n);if(!b)continue;f=(await dput({name:phName(p,x.n),parents:[folder],appProperties:{pad:id,n:String(x.n),kind:'photo'}},new Blob([b],{type:'image/jpeg'}))).id}const c=padGet(id);if(!c)return;const y=c.photos.find(z=>z.n===x.n);if(y)y.file=f;else c.gone.push(f);padPut(c)}
- p=padGet(id);if(!p)return;const rev=uid(),has=p.photos.length||p.text.includes(SEP),meta={name:`${p.code} - ${fname(padTitle(p))}.txt`,appProperties:{pad:id,kind:'text',rev,at:String(p.at),code:p.code,next:String(p.next),ph:has?'1':'0'}};
+ p=padGet(id);if(!p)return;const rev=uid(),has=p.photos.length||p.text.includes(SEP),meta={name:`${p.code} - ${fname(padTitle(p))}.txt`,appProperties:{pad:id,kind:'text',rev,at:String(p.at),ed:String(padEd(p)),code:p.code,next:String(p.next),ph:has?'1':'0'}};
  const body=has&&!p.photos.length?p.text+SEP:padFile(p),sent=p.v,gone=p.gone.slice();if(!p.file)meta.parents=[folder];
  {const c=padGet(id);if(!c)return;c.tries=[...(c.tries||[]),rev].slice(-20);padPut(c)}/* noted before sending: if the answer is lost, the next sync knows this upload was ours */
  const r=await dput(meta,new Blob([body],{type:'text/plain;charset=UTF-8'}),p.file);const c=padGet(id);
@@ -688,7 +738,7 @@ async function pushPad(id,folder,phs){let p=padGet(id);if(!p)return;const v=p.v;
 async function sameAsDrive(p,rf){const ap=rf.appProperties||{},{text,caps}=padParse(await dget(`${DF}/${rf.id}?alt=media`,{as:'text'}),ap.ph==='1');return text===p.text&&Object.keys(caps).length===p.photos.length&&p.photos.every(x=>caps[x.n]===x.cap)}
 async function forkPad(id){/* same pad changed here and on another device: this version becomes its own pad */
  const p=padGet(id),q=padNew(p.text,[]);for(const x of p.photos){const b=await phGet(id,x.n);if(b)await phPut(q.id,x.n,b)}
- const now=padGet(id);const c=padGet(q.id);Object.assign(c,{text:now.text,at:p.at+1,photos:now.photos.map(x=>({n:x.n,cap:x.cap,file:''})),next:now.next});padPut(c);for(const x of p.photos){padUnUrl(id,x.n);await phDel(id,x.n)}localStorage.removeItem(PD+id);
+ const now=padGet(id);const c=padGet(q.id);Object.assign(c,{text:now.text,at:p.at+1,ed:padEd(now),photos:now.photos.map(x=>({n:x.n,cap:x.cap,file:''})),next:now.next});padPut(c);for(const x of p.photos){padUnUrl(id,x.n);await phDel(id,x.n)}localStorage.removeItem(PD+id);
  if(P.id===id){P.id=c.id;ls.set('padid',c.id);if(S.view==='pad')padPhotos()}toast('This pad was also changed on another device, so both versions are kept.')}
 async function doSync(){
  if(!P.acct||P.acctTok!==T.get()){P.acct=(await dget('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)'))?.user?.emailAddress||'';P.acctTok=T.get()}if(!P.acct)return;
@@ -703,7 +753,7 @@ async function doSync(){
     if(!p.dirty){if(P.id===p.id&&document.activeElement===$('#pText')&&S.view==='pad')P.id=null;localStorage.removeItem(PD+p.id);await wipePad(p);continue}
     const c=padGet(p.id);Object.assign(c,{file:'',rev:'',gone:[]});c.photos.forEach(x=>x.file='');padPut(c)}
    if(!padEmpty(p))await pushPad(p.id,folder,phs);continue}
-  if((rf.appProperties.rev||'')===p.rev||(!p.rev&&!p.file&&false)){if(p.dirty)await pushPad(p.id,folder,phs);continue}
+  if((rf.appProperties.rev||'')===p.rev||(!p.rev&&!p.file&&false)){if(!p.ed&&!p.dirty){const c=padGet(p.id);if(c&&!c.ed){c.ed=+rf.appProperties.ed||Date.parse(rf.modifiedTime)||c.at;padPut(c)}}if(p.dirty)await pushPad(p.id,folder,phs);continue}
   if(!p.dirty){await pullPad(p.id,rf,phs);continue}
   if(!p.rev){const c=padGet(p.id);c.file=rf.id;padPut(c);await pushPad(p.id,folder,phs);continue}/* first upload was cut off before it was noted */
   if(p.tries?.includes(rf.appProperties.rev)||await sameAsDrive(p,rf)){const c=padGet(p.id);if(!c)continue;c.file=rf.id;c.rev=rf.appProperties.rev||'';c.tries=[];padPut(c);await pushPad(p.id,folder,phs);continue}/* our own upload, not another device */
@@ -712,7 +762,7 @@ async function doSync(){
 function syncPads(){clearTimeout(P.t);if(!online()||!T.get()){padStat();connUI();return Promise.resolve()}if(P.sync){P.again=true;return P.sync}
  let err=null;P.sync=(navigator.locks?navigator.locks.request('tn-pads',doSync):doSync()).catch(e=>{err=e}).finally(()=>{P.sync=null;P.last=Date.now();connUI();
   const cur=padGet(P.id);if(cur?.auto&&padEmpty(cur)&&padAll().length>1){localStorage.removeItem(PD+cur.id);P.id=null}/* the blank pad a new device starts with */
-  if(S.view==='pad'){if(!P.id||!padGet(P.id)){P.id=null;renderPad()}else padTabs();padStat(err&&!['offline','signin'].includes(err.code)?'Saved here · Drive copy failed: '+errText(err?.code?err:{message:err?.message,server:GDR}):'')}
+  if(S.view==='pad'){if(!P.id||!padGet(P.id)){P.id=null;renderPad()}else{padTabs();if($('#pq').value)padSearch()}padStat(err&&!['offline','signin'].includes(err.code)?'Saved here · Drive copy failed: '+errText(err?.code?err:{message:err?.message,server:GDR}):'')}
   const wait=ls.get('paddel',[]).map(x=>x.at-Date.now()).filter(x=>x>0);if(P.again){P.again=false;padSoon(500)}else if(!err&&(padAll().some(p=>p.dirty&&(p.rev||!padEmpty(p)))||wait.length))padSoon(Math.max(3000,...wait))});padStat();return P.sync}
 /* ---------- things shared from other apps ---------- */
 /* what was shared stays in the store until a pad is chosen, so closing the app never loses it */
@@ -723,9 +773,8 @@ async function takeShared(){if(shBusy)return;const open=!$('#ov').classList.cont
  const pads=padAll().filter(p=>!padEmpty(p));if(!pads.length)return putShared(keys,all,null);
  const n=all.reduce((a,h)=>a+(h.files||[]).length,0),what=n?(n===1?'photo':`${n} photos`):'text';
  const last=p=>{const l=p.text.split('\n').map(x=>x.trim()).filter(Boolean);return l.length>1?'… '+l.at(-1).slice(0,60):''};
- const when=p=>new Date(p.at).toLocaleString('en-GB',{timeZone:'Asia/Qatar',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
  document.activeElement?.blur?.();
- sheet(`<h2>Add the ${what} to…</h2><div class="shl"><button class="btn pri" id="shNew">New pad</button>${pads.map(p=>`<button class="btn shp" data-sh="${esc(p.id)}"><b>${esc(padTitle(p).slice(0,50))}</b><span class="small muted">${esc([when(p),p.photos.length?`${p.photos.length} photo${p.photos.length>1?'s':''}`:'',last(p)].filter(Boolean).join(' · '))}</span></button>`).join('')}<button class="btn" id="shNo">Don't save it</button></div>`);
+ sheet(`<h2>Add the ${what} to…</h2><div class="shl"><button class="btn pri" id="shNew">New pad</button>${pads.map(p=>`<button class="btn shp" data-sh="${esc(p.id)}"><b>${esc(padTitle(p).slice(0,50))}</b><span class="small muted">${esc([padWhen(p),p.photos.length?`${p.photos.length} photo${p.photos.length>1?'s':''}`:'',last(p)].filter(Boolean).join(' · '))}</span></button>`).join('')}<button class="btn" id="shNo">Don't save it</button></div>`);
  $('#shNew').onclick=()=>{closeSheet();putShared(keys,all,null)};
  $$('#sheet [data-sh]').forEach(b=>b.onclick=()=>{closeSheet();putShared(keys,all,b.dataset.sh)});
  $('#shNo').onclick=async()=>{closeSheet();await dropShared(keys).catch(()=>{});toast('Not saved')}}
@@ -733,7 +782,7 @@ const dropShared=keys=>idb('shared','readwrite',s=>{keys.forEach(k=>s.delete(k))
 async function putShared(keys,all,to){if(shBusy)return;shBusy=true;try{
  let id=to&&padGet(to)?to:null;const old=!!id;if(!id)id=(padAll().find(padEmpty)||padNew()).id;P.id=id;ls.set('padid',id);
  for(const [i,h] of all.entries()){let text=(h.text||'').trim(),title=(h.title||'').trim(),url=(h.url||'').trim();const files=h.files||[],one=files.length===1;if(url&&text.includes(url))url='';if(/\.\w{2,4}$|^(img|image|photo|dsc)[\W_\d]*/i.test(title)&&files.length)title='';if(title&&text.includes(title))title='';
-  let cap='',body='';if(one){const links=[...text.matchAll(/https?:\/\/\S+/g)].map(m=>m[0]);const rest=text.replace(/https?:\/\/\S+/g,' ').replace(/\s+/g,' ').trim();if(rest.length<=300){cap=rest||title;body=[...links,url].filter(Boolean).join('\n')}else body=[text,url].filter(Boolean).join('\n')}else body=[title,text,url].filter(Boolean).join('\n');
+  let cap='',body='';if(one){const links=[...text.matchAll(/https?:\/\/\S+/g)].map(m=>m[0]);const rest=text.replace(/https?:\/\/\S+/g,' ').replace(/[^\S\n]+/g,' ').replace(/ ?\n ?/g,'\n').replace(/\n{3,}/g,'\n\n').trim();if(rest.length<=300){cap=rest||title;body=[...links,url].filter(Boolean).join('\n')}else body=[text,url].filter(Boolean).join('\n')}else body=[title,text,url].filter(Boolean).join('\n');
   const add=t=>padEdit(id,q=>{const a=q.text.replace(/\s+$/,'');q.text=(a?a+'\n\n':'')+t+'\n'});
   if(body)add(body);await dropShared([keys[i]]);
   if(files.length){const n=await addPhotos(id,files,one?[cap]:[]);if(!n&&cap)add(cap)}}
@@ -761,9 +810,9 @@ function docUrl(){if(S.view==='pad'){const f=ls.get('padfolder',null);return f?`
  if(v==='long')return S.longId&&!$('#longDoc').classList.contains('hide')?d(S.longId):`https://drive.google.com/drive/folders/${LONG}`;
  if(v==='health')return `https://docs.google.com/spreadsheets/d/${HL}/edit`;return `https://docs.google.com/spreadsheets/d/${SHEET}/edit`}
 $('#docBtn').addEventListener('click',()=>{$('#docBtn').href=docUrl()});
-const SROW={notes:'nqRow',docs:'dqRow',long:'lqRow'},SIN={notes:'nq',docs:'dq',long:'lq'};
+const SROW={pad:'pqRow',notes:'nqRow',docs:'dqRow',long:'lqRow'},SIN={pad:'pq',notes:'nq',docs:'dq',long:'lq'};
 function srchSync(){const r=SROW[S.view];$('#srchBtn').classList.toggle('hide',!r);$('#srchBtn').setAttribute('aria-expanded',String(!!r&&!$('#'+r).classList.contains('hide')))}
-$('#srchBtn').onclick=()=>{const r=SROW[S.view];if(!r)return;const row=$('#'+r),open=row.classList.toggle('hide')===false;srchSync();if(open)$('#'+SIN[S.view]).focus()};
+$('#srchBtn').onclick=()=>{const r=SROW[S.view];if(!r)return;const row=$('#'+r),open=row.classList.toggle('hide')===false;srchSync();if(open)$('#'+SIN[S.view]).focus();else if(S.view==='pad')padSrchOff()};
 
 /* ---------- refresh loop ---------- */
 const editing=()=>!!document.querySelector('#notesList .ed,.pedit');
