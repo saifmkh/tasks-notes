@@ -1,6 +1,6 @@
 /* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
    If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
-const APPV='6';
+const APPV='7';
 if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
  if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
@@ -416,15 +416,15 @@ function renderDocInto(box,id,doc,q,reload,opt={}){const qq=(q||'').toLowerCase(
 async function loadNotes(){const box=$('#notesList');
  try{S.notes=await readDoc(NOTES);renderNotes()}catch(e){box.innerHTML=`<div class="empty">${esc(errText(e))}</div>`}}
 function renderNotes(){const d=S.notes;if(!d)return;$('#noteDate').textContent=lbl(qToday());const q=($('#nq').value||'').toLowerCase();let html='',cur=null,items=[];
- const flush=()=>{const vis=items.filter(({p})=>!q||p.text.toLowerCase().includes(q)||(cur&&cur.text.toLowerCase().includes(q)));if(cur&&vis.length)html+=`<div class="ndate">${esc(cur.text)}</div>`+vis.map(({p,i})=>`<div class="note" data-n="${i}"><p>${esc(showT(p.text))}</p><button class="btn sm" data-ne="${i}">Edit</button></div>`).join('')};
+ const flush=()=>{const vis=items.filter(({p})=>!q||p.text.toLowerCase().includes(q)||(cur&&cur.text.toLowerCase().includes(q)));if(cur&&vis.length)html+=vis.map(({p,i})=>`<div class="note" data-n="${i}"><div><p>${esc(showT(p.text))}</p><div class="ndate">${esc(cur.text)}</div></div><button class="btn sm" data-ne="${i}">Edit</button></div>`).join('')};
  d.paras.forEach((p,i)=>{if(/HEADING/.test(p.style)){flush();cur=p;items=[]}else if(cur&&p.text.trim())items.push({p,i})});flush();
  $('#notesList').innerHTML=html||'<div class="empty">No notes yet.</div>'}
 $('#notesList').addEventListener('click',e=>{const b=e.target.closest('[data-ne]');if(!b)return;const i=+b.dataset.ne,p=S.notes.paras[i],el=b.closest('.note');
- el.innerHTML=`<div class="ed"><textarea rows="${Math.min(12,Math.max(3,showT(p.text).split(NL).length+1))}">${esc(showT(p.text))}</textarea><textarea rows="2" class="addb" placeholder="New note to add below (optional)"></textarea><div class="row"><button class="btn sm" data-a="del">Delete</button><span class="grow"></span><button class="btn sm" data-a="x">Close</button><button class="btn sm pri" data-a="ok">Save</button></div></div>`;
+ el.innerHTML=`<div class="ed"><textarea rows="${Math.min(12,Math.max(3,showT(p.text).split(NL).length+1))}">${esc(showT(p.text))}</textarea><div class="row"><button class="btn sm" data-a="del">Delete</button><span class="grow"></span><button class="btn sm" data-a="x">Close</button><button class="btn sm pri" data-a="ok">Save</button></div></div>`;
  el.querySelector('textarea').focus();
  el.onclick=async ev=>{const a=ev.target.closest('[data-a]')?.dataset.a;if(!a)return;if(a==='x')return renderNotes();const bs=el.querySelectorAll('button');
   if(a==='del'&&ev.target.dataset.sure!=='1'){ev.target.dataset.sure='1';ev.target.textContent='Tap again to delete';return}bs.forEach(x=>x.disabled=true);
-  try{if(a==='del'){await delPara(NOTES,p);toast('Note deleted')}else{const v=el.querySelector('textarea').value,nt=v===showT(p.text)?p.text:noteBody(v),add=noteBody(el.querySelector('.addb').value);if(nt!==p.text)await editPara(NOTES,p,nt);if(add){const d2=await readDoc(NOTES);const p2=d2.paras.filter(x=>x.text===nt.split(NL).at(-1)).sort((x,y)=>Math.abs(x.start-p.start)-Math.abs(y.start-p.start))[0];if(p2)await addAfter(NOTES,p2,add)}toast('Note saved')}await loadNotes()}catch(err){toast(errText(err),{err:1});loadNotes()}}});
+  try{if(a==='del'){await delPara(NOTES,p);toast('Note deleted')}else{const v=el.querySelector('textarea').value,nt=v===showT(p.text)?p.text:noteBody(v);if(nt!==p.text)await editPara(NOTES,p,nt);toast('Note saved')}await loadNotes()}catch(err){toast(errText(err),{err:1});loadNotes()}}});
 $('#nq').addEventListener('input',renderNotes);
 const NL=String.fromCharCode(10);
 function isDay(p){return /HEADING/.test(p.style)&&/^[0-9]{1,2} [A-Z][a-z]{2} [0-9]{4}$/.test(p.text.trim())}
@@ -782,7 +782,7 @@ async function takeShared(){if(shBusy)return;const open=!$('#ov').classList.cont
  const n=all.reduce((a,h)=>a+(h.files||[]).length,0),what=n?(n===1?'photo':`${n} photos`):'text';
  const last=p=>{const l=p.text.split('\n').map(x=>x.trim()).filter(Boolean);return l.length>1?'… '+l.at(-1).slice(0,60):''};
  document.activeElement?.blur?.();
- sheet(`<h2>Add the ${what} to…</h2><div class="shl">${txt?`<div class="shprev">${esc(txt.slice(0,300))}</div>`:''}<div class="shtop">${!n&&txt?`<button class="btn pri" id="shNote"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Quick note</button>`:''}<button class="btn pri" id="shNew"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>New pad</button></div>${pads.length?'<div class="small muted shor">Or add to a pad</div>':''}${pads.map(p=>`<button class="btn shp" data-sh="${esc(p.id)}"><b>${esc(padTitle(p).slice(0,50))}</b><span class="small muted">${esc([padWhen(p),p.photos.length?`${p.photos.length} photo${p.photos.length>1?'s':''}`:'',last(p)].filter(Boolean).join(' · '))}</span></button>`).join('')}<button class="btn" id="shNo">Don't save it</button></div>`);
+ sheet(`<h2>Add the ${what} to…</h2><div class="shl">${txt?`<div class="shprev"><div>${esc(txt.slice(0,300))}</div></div>`:''}<div class="shtop">${!n&&txt?`<button class="btn pri" id="shNote"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Quick note</button>`:''}<button class="btn pri" id="shNew"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>New pad</button></div>${pads.length?'<div class="small muted shor">Or add to a pad</div>':''}${pads.map(p=>`<button class="btn shp" data-sh="${esc(p.id)}"><b>${esc(padTitle(p).slice(0,50))}</b><span class="small muted">${esc([padWhen(p),p.photos.length?`${p.photos.length} photo${p.photos.length>1?'s':''}`:'',last(p)].filter(Boolean).join(' · '))}</span></button>`).join('')}<button class="btn" id="shNo">Don't save it</button></div>`);
  $('#shNew').onclick=()=>{closeSheet();putShared(keys,all,null)};
  if($('#shNote'))$('#shNote').onclick=()=>{closeSheet();noteShared(keys,txt)};
  $$('#sheet [data-sh]').forEach(b=>b.onclick=()=>{closeSheet();putShared(keys,all,b.dataset.sh)});
