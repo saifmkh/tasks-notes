@@ -1,6 +1,6 @@
 /* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
    If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
-const APPV='8';
+const APPV='9';
 if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
  if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
@@ -293,7 +293,7 @@ const MENUS={
   else it.push(shop?['Buy again',()=>shopAgain([t])]:['Reopen',()=>reopen(t)]);
   it.push(['Edit',()=>openEditor(t)]);menu(t.task,it)},
  note(i){const p=S.notes?.paras[+i];if(!p)return;const txt=showT(p.text).trim(),[first,...rest]=txt.split(NL).map(x=>x.trim()).filter(Boolean);
-  menu(first||'Note',[['Edit',()=>{const k=S.notes.paras.map((x,j)=>[x,j]).filter(([x])=>x.text===p.text).sort(([x],[y])=>Math.abs(x.start-p.start)-Math.abs(y.start-p.start))[0]?.[1];$(`#notesList [data-ne="${k}"]`)?.click()}],
+  menu(first||'Note',[['Edit',()=>{const k=S.notes.paras.map((x,j)=>[x,j]).filter(([x])=>x.text===p.text).sort(([x],[y])=>Math.abs(x.start-p.start)-Math.abs(y.start-p.start))[0]?.[1];if(k>=0)editNote(k)}],
    ['Copy',()=>copyText(txt)],['Make a task',()=>openEditor(null,{task:first||'',details:rest.join(NL)})],
    ['Delete',async()=>{try{await delPara(NOTES,p);toast('Note deleted')}catch(e){toast(errText(e),{err:1})}loadNotes()},'del']])},
  long(id){const f=(S.longFiles||[]).find(x=>x.id===id),own=!!f?.isAppAuthorized,it=[];if(own)it.push(['Rename',()=>renameLong(f)]);
@@ -451,15 +451,15 @@ function renderDocInto(box,id,doc,q,reload,opt={}){const qq=(q||'').toLowerCase(
 async function loadNotes(){const box=$('#notesList');
  try{S.notes=await readDoc(NOTES);renderNotes()}catch(e){box.innerHTML=`<div class="empty">${esc(errText(e))}</div>`}}
 function renderNotes(){const d=S.notes;if(!d)return;$('#noteDate').textContent=lbl(qToday());const q=($('#nq').value||'').toLowerCase();let html='',cur=null,items=[];
- const flush=()=>{const vis=items.filter(({p})=>!q||p.text.toLowerCase().includes(q)||(cur&&cur.text.toLowerCase().includes(q)));if(cur&&vis.length)html+=vis.map(({p,i})=>`<div class="note" data-n="${i}"><div><p>${esc(showT(p.text))}</p><div class="ndate">${esc(cur.text)}</div></div><div class="nb"><button class="btn sm" data-ne="${i}">Edit</button>${MB('note',i)}</div></div>`).join('')};
+ const flush=()=>{const vis=items.filter(({p})=>!q||p.text.toLowerCase().includes(q)||(cur&&cur.text.toLowerCase().includes(q)));if(cur&&vis.length)html+=vis.map(({p,i})=>`<div class="note" data-n="${i}"><div><p>${esc(showT(p.text))}</p><div class="ndate">${esc(cur.text)}</div></div>${MB('note',i)}</div>`).join('')};
  d.paras.forEach((p,i)=>{if(/HEADING/.test(p.style)){flush();cur=p;items=[]}else if(cur&&p.text.trim())items.push({p,i})});flush();
  $('#notesList').innerHTML=html||'<div class="empty">No notes yet.</div>'}
-$('#notesList').addEventListener('click',e=>{const b=e.target.closest('[data-ne]');if(!b)return;const i=+b.dataset.ne,p=S.notes.paras[i],el=b.closest('.note');
+function editNote(i){const p=S.notes.paras[i],el=$(`#notesList [data-n="${i}"]`);if(!p||!el)return;
  el.innerHTML=`<div class="ed"><textarea rows="${Math.min(12,Math.max(3,showT(p.text).split(NL).length+1))}">${esc(showT(p.text))}</textarea><div class="row"><button class="btn sm" data-a="del">Delete</button><span class="grow"></span><button class="btn sm" data-a="x">Close</button><button class="btn sm pri" data-a="ok">Save</button></div></div>`;
  el.querySelector('textarea').focus();
  el.onclick=async ev=>{const a=ev.target.closest('[data-a]')?.dataset.a;if(!a)return;if(a==='x')return renderNotes();const bs=el.querySelectorAll('button');
   if(a==='del'&&ev.target.dataset.sure!=='1'){ev.target.dataset.sure='1';ev.target.textContent='Tap again to delete';return}bs.forEach(x=>x.disabled=true);
-  try{if(a==='del'){await delPara(NOTES,p);toast('Note deleted')}else{const v=el.querySelector('textarea').value,nt=v===showT(p.text)?p.text:noteBody(v);if(nt!==p.text)await editPara(NOTES,p,nt);toast('Note saved')}await loadNotes()}catch(err){toast(errText(err),{err:1});loadNotes()}}});
+  try{if(a==='del'){await delPara(NOTES,p);toast('Note deleted')}else{const v=el.querySelector('textarea').value,nt=v===showT(p.text)?p.text:noteBody(v);if(nt!==p.text)await editPara(NOTES,p,nt);toast('Note saved')}await loadNotes()}catch(err){toast(errText(err),{err:1});loadNotes()}}}
 $('#nq').addEventListener('input',renderNotes);
 const NL=String.fromCharCode(10);
 function isDay(p){return /HEADING/.test(p.style)&&/^[0-9]{1,2} [A-Z][a-z]{2} [0-9]{4}$/.test(p.text.trim())}
