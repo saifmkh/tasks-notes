@@ -1,8 +1,9 @@
 // Keeps the app itself available offline. Google data is never cached here.
 // Other apps on this web address share the cache storage, so only this app's own caches are touched.
-const V = 'tasks-notes-v3';
-const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
-self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
+const N = '4'; // the app version, the same as in index.html and app.js
+const V = 'tasks-notes-v' + N;
+const SHELL = ['./', 'index.html', 'app.js?v=' + N, 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(ks => Promise.all(ks.filter(k => k.startsWith('tasks-notes-') && k !== V).map(k => caches.delete(k))))
   .then(() => self.clients.claim())));
@@ -29,7 +30,8 @@ self.addEventListener('fetch', e => {
   if (e.request.method === 'POST' && u.origin === location.origin && u.pathname.endsWith('/share-target')) { e.respondWith(receive(e.request)); return; }
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   const key = e.request.mode === 'navigate' ? './' : e.request;
-  const net = fetch(e.request).then(async r => { if (r.ok) (await caches.open(V)).put(key, r.clone()); return r; });
+  // always ask the server whether a file changed, so the page and its code never come from different versions
+  const net = fetch(new Request(e.request, { cache: 'no-cache' })).then(async r => { if (r.ok) (await caches.open(V)).put(key, r.clone()); return r; });
   const saved = () => caches.open(V).then(c => c.match(key));
   // newest version when online; the saved copy after 3 seconds or when offline
   const slow = new Promise(res => setTimeout(res, 3000)).then(saved).then(r => r || net);

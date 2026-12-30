@@ -1,3 +1,8 @@
+/* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
+   If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
+const APPV='4';
+if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
+ if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
 const SHEET='1dJAGo7-Nv0ImTc_pFN2v76ikosYuxWIj3zLav17Kq40';
 let NOTES='',PERM='',ABOUT='',LONG='',HL='',HF=[],HABITS=[],SCORED=[],HN={},CNT=null,MED=null,DOCS={perm:['','Permanent notes'],about:['','About me']};
