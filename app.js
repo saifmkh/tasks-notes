@@ -1,6 +1,6 @@
 /* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
    If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
-const APPV='12';
+const APPV='13';
 if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
  if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
@@ -170,32 +170,42 @@ function findDup(n){const a=norm(n.task),aw=new Set(a.split(' ').filter(w=>w.len
  return S.tasks.find(t=>{if(!isOpen(t))return false;const b=norm(t.task);if(a===b)return true;if(!nd||dD(t)!==nd)return false;const bw=b.split(' ').filter(w=>w.length>2);const hit=bw.filter(w=>aw.has(w)).length;return hit>=Math.max(2,Math.ceil(Math.min(aw.size,bw.length)*.6))})}
 
 /* ---------- task row UI ---------- */
-function chipDue(t){const d=dD(t);if(!d)return '';const td=qToday();const cls=d<td?'late':d===td?'today':'due';const time=realStart(t);const txt=d===td?`Today${time?' '+time:''}`:d===addDays(td,1)?`Tomorrow${time?' '+time:''}`:`${dayLbl(d)}${time?' '+time:''}`;return `<span class="chip ${cls}">${esc(txt)}</span>`}
-function taskHTML(t){return `<div class="t${isOpen(t)?'':' done'}" style="--pc:${PCOL[t.priority]||'var(--p4)'}"><button class="chk" data-chk="${t.row}" aria-label="${isOpen(t)?'Complete':'Reopen'}"><span></span></button><button class="tb" data-edit="${t.row}"><span class="tt">${esc(t.task)}</span><span class="chips">${chipDue(t)}${t.priority&&t.priority!=='P4'?`<span class="chip pr ${esc(t.priority)}">${esc(t.priority)}</span>`:''}${t.status&&t.status!=='To do'&&t.status!=='Done'?`<span class="chip">${esc(t.status)}</span>`:''}${t.area?`<span class="chip">${esc(t.area)}</span>`:''}${t.repeat?`<span class="chip" title="${esc(t.repeat)}">↻ repeats</span>`:''}${t.details?'<span class="chip">notes</span>':''}${!isOpen(t)&&t.completed?`<span class="chip">done ${esc(t.completed.slice(0,10))}</span>`:''}</span></button>${MB('task',t.row)}</div>`}
+/* on screen only: a meeting without "Meeting:" and its time, which is shown on the right */
+function shortTitle(t){if(!/^meeting:/i.test(t.task))return t.task;const m=realStart(t);let x=t.task.replace(/^meeting:\s*/i,'');if(m){const e=x.replace(/\s+at (\d{1,2}(?::\d{2})?\s*(?:AM|PM)?)\s*$/i,(a,b)=>b.replace(/\s+/g,' ').trim()===m.trim()?'':a);x=e}x=x.trim();return x?x.charAt(0).toUpperCase()+x.slice(1):t.task}
+/* inToday: the row is under the Today heading, so only the time is needed */
+function whenTxt(t,inToday){if(!isOpen(t))return t.completed?whenDay(t.completed.slice(0,10)):'';const d=dD(t);if(!d)return '';const td=qToday(),tm=realStart(t).trim();const day=d===td?(inToday?'':'Today'):d===addDays(td,1)?'Tomorrow':d>td&&d<=addDays(td,7)?WD[wday(d)]:whenDay(d);return [day,d>addDays(td,7)?'':tm].filter(Boolean).join(' ')}
+const whenDay=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)?dm(d)+(d.slice(0,4)===qToday().slice(0,4)?'':' '+d.slice(0,4)):'';
+function taskHTML(t,inToday){const w=whenTxt(t,inToday),late=isOpen(t)&&dD(t)&&dD(t)<qToday(),p=/^P[123]$/.test(t.priority)?', '+t.priority:'';return `<div class="t${isOpen(t)?'':' done'}" data-h="task" data-hv="${esc(t.row)}" style="--pc:${PCOL[t.priority]||'var(--p4)'}"><button class="chk" data-chk="${t.row}" aria-label="${isOpen(t)?'Complete':'Reopen'} ${esc(shortTitle(t))}${p}"><span></span></button><button class="tb" data-edit="${t.row}"><span class="tt">${esc(shortTitle(t))}</span><span class="tw${late?' late':''}">${esc(w)}${t.repeat&&isOpen(t)?`<span class="rp" title="${esc(t.repeat)}" aria-label="Repeats">↻</span>`:''}</span></button></div>`}
 const byDue=(a,b)=>{const da=dD(a)||'9999',db=dD(b)||'9999';if(da!==db)return da<db?-1:1;const ta=dT(a)||'99:99',tb=dT(b)||'99:99';if(ta!==tb)return ta<tb?-1:1;return (a.priority||'P4').localeCompare(b.priority||'P4')};
 document.addEventListener('click',e=>{const c=e.target.closest('[data-chk]');if(c){const t=S.tasks.find(x=>x.row==c.dataset.chk);if(t)isOpen(t)?complete(t):reopen(t);return}
  const ed=e.target.closest('[data-edit]');if(ed){const t=S.tasks.find(x=>x.row==ed.dataset.edit);if(t)openEditor(t);return}
  const g=e.target.closest('[data-go]');if(g)location.hash=g.dataset.go});
 
 /* ---------- Tasks view ---------- */
-const TABS=[['open','Open'],['today','Today'],['shop','Shopping'],['upcoming','Upcoming'],['nodate','No date'],['done','Done']];
+const TABS=[['open','Open'],['shop','Shopping'],['done','Done']];
 function fillSel(id,first,arr){const el=$(id),v=el.value;el.innerHTML=`<option value="">${first}</option>`+arr.map(a=>`<option>${esc(a)}</option>`).join('');el.value=arr.includes(v)?v:''}
-function inTab(k,t,td){if(k==='shop')return isShop(t)&&isOpen(t);if(isShop(t))return false;switch(k){case 'open':return isOpen(t);case 'today':return isOpen(t)&&(dD(t)?dD(t)<=td:/^P[12]$/.test(t.priority));/* undated P1 and P2 count as today */case 'upcoming':return isOpen(t)&&dD(t)>td;case 'nodate':return isOpen(t)&&!dD(t);case 'done':return !isOpen(t);default:return true}}
+function inTab(k,t){if(k==='shop')return isShop(t)&&isOpen(t);if(isShop(t))return false;return k==='done'?!isOpen(t):isOpen(t)}
 function renderTasks(){
- {const td=qToday();$('#tTabs').innerHTML=TABS.map(([k,l])=>{const n=S.loaded&&k!=='done'?S.tasks.filter(t=>inTab(k,t,td)).length:'';return `<button data-tab="${k}" aria-pressed="${S.tab===k}">${l}${n!==''?`<span class="tc">${n}</span>`:''}</button>`}).join('')}
+ {$('#tTabs').innerHTML=TABS.map(([k,l])=>{const n=S.loaded&&k!=='done'?S.tasks.filter(t=>inTab(k,t)).length:'';return `<button data-tab="${k}" aria-pressed="${S.tab===k}">${l}${n!==''?`<span class="tc">${n}</span>`:''}</button>`}).join('')}
  const shop=S.tab==='shop';$('#askBox').classList.toggle('hide',shop);$('#fBtn').classList.toggle('hide',shop);if(shop){$('#fPanel').classList.add('hide');$('#fBtn').setAttribute('aria-expanded','false');renderShop();return}
  const td=qToday(),q=norm($('#fq').value||''),fa=$('#fArea').value,fp=$('#fPri').value,fl=$('#fLab').value,so=$('#fSort').value;
- let a=S.tasks.filter(t=>inTab(S.tab,t,td));
+ let a=S.tasks.filter(t=>inTab(S.tab,t));
  if(q)a=a.filter(t=>norm(t.task+' '+t.details+' '+t.project).includes(q));if(fa)a=a.filter(t=>t.area===fa);if(fp)a=a.filter(t=>t.priority===fp);if(fl)a=a.filter(t=>t.labels===fl);
- fState();let older=0;if((S.tab==='done'||S.tab==='all')&&!q&&!S.showOld){const cut=addDays(td,-30),n0=a.length;a=a.filter(t=>isOpen(t)||(t.completed||t.created||'').slice(0,10)>=cut);older=n0-a.length}
+ fState();let older=0;if(S.tab==='done'&&!q&&!S.showOld){const cut=addDays(td,-30),n0=a.length;a=a.filter(t=>isOpen(t)||(t.completed||t.created||'').slice(0,10)>=cut);older=n0-a.length}
  const more=older?`<button class="btn sm more" id="showOld">Show ${older} older done task${older===1?'':'s'}</button>`:'';
  if(so==='pri')a.sort((x,y)=>(x.priority||'P4').localeCompare(y.priority||'P4')||byDue(x,y));else if(so==='new')a.sort((x,y)=>y.row-x.row);else if(S.tab==='done')a.sort((x,y)=>(y.completed||'').localeCompare(x.completed||''));else a.sort(byDue);
  if(!S.loaded){$('#tList').innerHTML='<div class="empty">Loading…</div>';return}
  if(!a.length){$('#tList').innerHTML=(older?'<div class="empty">Nothing done in the last 30 days.</div>':'<div class="empty">No tasks here.</div>')+more;return}
- if(so==='due'&&S.tab!=='done'){const d1=addDays(td,1),d7=addDays(td,7);const G=[['Overdue',t=>dD(t)&&dD(t)<td&&isOpen(t)],['Today',t=>dD(t)===td],['Tomorrow',t=>dD(t)===d1],['This week',t=>dD(t)>d1&&dD(t)<=d7],['Later',t=>dD(t)>d7],['Earlier (done)',t=>dD(t)&&dD(t)<td&&!isOpen(t)],['No date',t=>!dD(t)]];const used=new Set();
-  $('#tList').innerHTML=G.map(([g,f])=>{const x=a.filter(t=>!used.has(t)&&f(t));x.forEach(t=>used.add(t));return x.length?`<div class="grp">${g}<span class="muted">${x.length}</span></div><div class="list">${x.map(taskHTML).join('')}</div>`:''}).join('')+more}
- else $('#tList').innerHTML=`<div class="list" style="margin-top:10px">${a.map(taskHTML).join('')}</div>`+more;
+ const box=(x,f)=>`<div class="slist">${x.map(t=>taskHTML(t,f)).join('')}</div>`;
+ if(so==='due'&&S.tab!=='done'){const d7=addDays(td,7),find=!!(q||fa||fp||fl);
+  /* undated P1 and P2 count as today. Later and No date stay folded, except while searching or filtering */
+  const G=[['Overdue',t=>dD(t)&&dD(t)<td],['Today',t=>dD(t)?dD(t)===td:/^P[12]$/.test(t.priority)],['Next 7 days',t=>dD(t)>td&&dD(t)<=d7],['Later',t=>dD(t)>d7,'later'],['No date',t=>!dD(t),'nodate']];const used=new Set();let near=0;
+  const h=G.map(([g,f,k])=>{const x=a.filter(t=>!used.has(t)&&f(t));x.forEach(t=>used.add(t));if(!x.length)return '';
+   if(k&&!find)return `<details class="tfold" data-fold="${k}"${S.tfold?.[k]?' open':''}><summary>${g}<span class="n">${x.length}</span></summary>${box(x)}</details>`;near+=x.length;return `<div class="grp${g==='Overdue'?' late':''}">${g}</div>${box(x,g==='Today')}`}).join('');
+  $('#tList').innerHTML=(near?'':'<div class="empty">Nothing due in the next 7 days.</div>')+h+more}
+ else $('#tList').innerHTML=`<div style="margin-top:10px">${box(a)}</div>`+more;
 }
+$('#tList').addEventListener('toggle',e=>{const k=e.target.dataset?.fold;if(k)(S.tfold||={})[k]=e.target.open},true);
 function renderTasksAll(){fillSel('#fArea','All areas',AREAS);fillSel('#fPri','All priorities',PRIS);fillSel('#fLab','All labels',LABELS);renderTasks()}
 $('#tTabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){S.tab=b.dataset.tab;S.showOld=false;ls.set('tab',S.tab);renderTasks()}});
 $('#tList').addEventListener('click',e=>{if(e.target.closest('#showOld')){S.showOld=true;renderTasks()}});
@@ -307,8 +317,8 @@ const MENUS={
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-m]');if(b)MENUS[b.dataset.m](b.dataset.mv||P.id)});
 /* press and hold: the item's own ⋮ button says which menu; the tap that ends the hold does nothing.
    Timed here because browsers differ in what they report for a long press */
-const holdEl=t=>{const el=t instanceof Element&&!t.closest('input,textarea,.mb')&&t.closest('.t,.si,.note,.lrow,#pTabs [data-pad]');return el&&(el.dataset.pad||el.querySelector('[data-m]'))?el:null};
-const holdMenu=el=>{getSelection()?.removeAllRanges();const b=el.querySelector('[data-m]');b?MENUS[b.dataset.m](b.dataset.mv):MENUS.pad(el.dataset.pad)};
+const holdEl=t=>{const el=t instanceof Element&&!t.closest('input,textarea,.mb')&&t.closest('.t,.si,.note,.lrow,#pTabs [data-pad]');return el&&(el.dataset.pad||el.dataset.h||el.querySelector('[data-m]'))?el:null};
+const holdMenu=el=>{getSelection()?.removeAllRanges();if(el.dataset.h){MENUS[el.dataset.h](el.dataset.hv);return}const b=el.querySelector('[data-m]');b?MENUS[b.dataset.m](b.dataset.mv):MENUS.pad(el.dataset.pad)};
 let held=false,hold=null;const holdOff=()=>{clearTimeout(hold?.t);hold=null};
 document.addEventListener('pointerdown',e=>{holdOff();held=false;if(e.pointerType==='mouse'||!e.isPrimary)return;const el=holdEl(e.target);if(!el)return;
  hold={x:e.clientX,y:e.clientY,t:setTimeout(()=>{hold=null;if(!el.isConnected||!$('#ov').classList.contains('hide'))return;held=true;holdMenu(el)},500)}},true);
@@ -359,11 +369,11 @@ async function quickAdd(text){const adds=[],skip=[],openK=shopOpenKeys();
  try{await appendRows(adds)}catch(e){toast(errText(e),{err:1});return}
  $('#nlText').value='';grow();const a=adds[0],one=adds.length===1,last=S.tasks[S.tasks.length-1];
  toast(one?`Added${isShop(a)?' to Shopping':''} · ${a.task}${a.due?' · '+dayLbl(a.due.slice(0,10))+a.due.slice(10):''}${a.priority!=='P4'?' · '+a.priority:''}`:`${adds.length} added${adds.every(isShop)?' to Shopping':''}`,one&&!isShop(a)?{act:['Edit',()=>openEditor(S.tasks.find(t=>t.row===(KEY[last.row]||last.row))||last)]}:{})}
-$('#nlGo').onclick=()=>{const v=$('#nlText').value;if(v.trim())quickAdd(v);else $('#nlText').focus()};
+$('#nlGo').onclick=()=>{const v=$('#nlText').value;if(v.trim())quickAdd(v);else openEditor(null)};
 function grow(){const t=$('#nlText');t.style.height='auto';t.style.height=Math.min(200,Math.max(48,t.scrollHeight+2))+'px'}
 $('#nlText').addEventListener('input',grow);
 $('#nlText').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#nlGo').click()}});
-$('#fab').onclick=()=>{if(S.view==='notes'){$('#noteText').focus();return}if(S.view==='tasks'&&S.tab==='shop'&&$('#shopIn')){$('#shopIn').focus();return}openEditor(null)};
+$('#fab').onclick=()=>{$('#noteText').focus()};
 
 
 /* ---------- Google Docs helpers ---------- */
@@ -865,7 +875,7 @@ const NTABS=[['notes','Quick'],['long','Long'],['perm','Permanent'],['about','Ab
 function renderNTabs(h){const on=k=>k===h||(h==='docs'&&k===S.docTab);$('#nTabs').innerHTML=NTABS.map(([k,l])=>`<button data-go="${k}" aria-pressed="${on(k)}">${l}</button>`).join('');$('#nTabs').classList.toggle('hide',!['notes','long','docs'].includes(h))}
 function route(){let h=(location.hash||'').slice(1);let focus=false;if(h==='note'){h='notes';focus=true}if(h==='shop'){S.tab='shop';h='tasks'}if(h==='perm'||h==='about'){S.docTab=h;h='docs'}let np=false;if(h==='newpad'){h='pad';np=true}if(!TITLES[h])h='pad';S.view=h;renderNTabs(h);
  $$('.view').forEach(v=>v.classList.toggle('hide',v.id!=='v-'+h));$$('.nav button').forEach(b=>{if(b.dataset.v===(NAVG[h]||h))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
- $('#vtitle').textContent=TITLES[h];srchSync();$('#fab').classList.toggle('hide',h==='pad'||h==='docs'||h==='long'||h==='health');
+ $('#vtitle').textContent=TITLES[h];srchSync();$('#fab').classList.toggle('hide',h!=='notes');
  if(h==='notes'){if(!S.notes)loadNotes();else renderNotes();if(focus)setTimeout(()=>{const t=$('#noteText');t.focus();t.setSelectionRange(t.value.length,t.value.length)},80)}
  if(h==='docs')loadDoc(!S.docs[S.docTab]);if(h==='long'&&!S.longFiles)loadLong();if(h==='tasks')renderTasksAll();if(h==='pad'){np?newPad():renderPad(true);if(Date.now()-(P.last||0)>20e3)syncPads()}if(h==='health'){renderHealth();if(!H.loaded)loadHealth()}}
 $$('.nav button').forEach(b=>b.onclick=()=>{const same=(NAVG[S.view]||S.view)===b.dataset.v;location.hash=b.dataset.v;if(same||Date.now()-S.lastLoad>20e3)setTimeout(()=>refreshView(true),0)});

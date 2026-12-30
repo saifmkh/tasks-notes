@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-v="12">
+<html lang="en" data-v="13">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -190,7 +190,16 @@ label.f{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
 .more{margin:12px auto 0;display:flex}
 .grp{margin:16px 0 6px;font-size:13px;font-weight:700;color:var(--muted);display:flex;gap:8px}
 .list{display:grid;gap:6px}
-.t{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 4px 8px 0}
+.t{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;border-top:1px solid var(--line)}
+.t:first-child{border-top:0}
+.t .tb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;min-height:46px;padding:8px 14px 8px 0}
+.t .tt{font-weight:500}
+.tw{font-size:13px;color:var(--muted);white-space:nowrap;text-align:right}.tw.late,.grp.late{color:var(--p1)}.tw .rp{margin-left:5px}
+.tfold{margin-top:10px}
+.tfold summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:46px;padding:0 14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;color:var(--muted);font-size:14px;font-weight:700}
+.tfold summary::-webkit-details-marker{display:none}
+.tfold summary::after{content:"▾";margin-left:auto}.tfold[open] summary::after{content:"▴"}.tfold .n{opacity:.75}
+.tfold[open] summary{margin-bottom:6px}
 .t.done{opacity:.6}
 .t.done .tt{text-decoration:line-through}
 .chk{width:44px;height:44px;border:0;background:none;display:grid;place-items:center;padding:0}
@@ -424,10 +433,10 @@ button.set:hover{border-color:var(--brand2)}
 .fab svg{width:26px;height:26px}
 @media(min-width:900px){.fab{bottom:28px}}
 </style>
-<button class="fab" id="fab" aria-label="Add task"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+<button class="fab" id="fab" aria-label="New note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
 <div id="ov" class="overlay hide"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div id="toast" class="toast hide" role="status"></div>
 
-<script src="app.js?v=12" defer></script>
+<script src="app.js?v=13" defer></script>
 </body>
 </html>

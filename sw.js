@@ -1,6 +1,6 @@
 // Keeps the app itself available offline. Google data is never cached here.
 // Other apps on this web address share the cache storage, so only this app's own caches are touched.
-const N = '12'; // the app version, the same as in index.html and app.js
+const N = '13'; // the app version, the same as in index.html and app.js
 const V = 'tasks-notes-v' + N;
 const SHELL = ['./', 'index.html', 'app.js?v=' + N, 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
