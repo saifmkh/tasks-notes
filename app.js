@@ -1,6 +1,6 @@
 /* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
    If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
-const APPV='18';
+const APPV='19';
 if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
  if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
@@ -116,7 +116,13 @@ function errText(e){const s=e?.server||'Google';switch(e?.code){
  case 'moved':return 'That row changed since the app loaded, so nothing was written. Refreshed: please try again.';
  default:return `Couldn't reach ${s}${e?.message?': '+String(e.message).slice(0,120):''}.`}}
 function setSync(state,e){$('#sync').className='sdot'+(state==='busy'?' busy':state==='err'?' err':'');const t=state==='busy'?'Syncing…':state==='err'?errText(e):`Synced ${S.syncedAt?.slice(11)||''} · tap to refresh`;const b=$('#refreshBtn');b.title=t;b.setAttribute('aria-label','Refresh. '+t)}
-function toast(msg,opt={}){const t=$('#toast');t.className='toast'+(opt.err?' err':'');const lab=opt.undo?'Undo':opt.act?.[0];t.innerHTML=`<span>${esc(msg)}</span>${lab?`<button>${esc(lab)}</button>`:''}`;if(lab)t.querySelector('button').onclick=()=>{t.classList.add('hide');(opt.undo||opt.act[1])()};clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.add('hide'),opt.ms||(opt.err?7000:4500))}
+/* one message: what it is about in bold, and what happened below it. "Done · Task · next date" and "Problem. What to do" are split into those two lines */
+const OKMSG=/^(added|done|saved|reopened|renamed|copied|created|cancelled|undone|moved|back on the list|note (saved|deleted|restored)|photo (saved|removed|\d+ was removed)|line deleted|machine added|set (updated|removed)|\d+ added)/i;
+const TICON={ok:'<path d="M8 12.3l2.8 2.8L16 9.6"/>',err:'<path d="M12 7.5v5.5M12 16.4v.1"/>',info:'<path d="M12 11v5.5M12 7.6v.1"/>'};
+function toast(msg,opt={}){msg=String(msg);const t=$('#toast'),lab=opt.undo?'Undo':opt.act?.[0],p=msg.split(' · ');let a=msg,b='';
+ if(p.length>1&&!opt.err){a=p[1];b=[p[0],...p.slice(2)].join(' · ')}else{const m=!/[“"]/.test(msg)&&msg.match(/^(.+?)\. (\S.*)$/s);if(m){a=m[1];b=m[2]}}
+ t.className='toast'+(opt.err?' err':'');t.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/>${TICON[opt.err?'err':OKMSG.test(msg)?'ok':'info']}</svg><div class="tx"><div class="ta${p.length>1&&!opt.err?' cut':''}">${esc(a)}</div>${b?`<div class="tm">${esc(b)}</div>`:''}</div>${lab?`<button>${esc(lab)}</button>`:''}`;
+ if(lab)t.querySelector('button').onclick=()=>{t.classList.add('hide');(opt.undo||opt.act[1])()};clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.add('hide'),opt.ms||(opt.err||lab?7000:4500))}
 /* personal settings (file IDs, habit list) live in the private Tasks sheet, never in this public code */
 function applySettings(c){if(!c?.files)return false;({notes:NOTES,perm:PERM,about:ABOUT,long:LONG,health:HL}=c.files);
  DOCS={perm:[PERM,'Permanent notes'],about:[ABOUT,'About me']};const h=c.health||{};HF=h.fields||[];HABITS=h.habits||[];SCORED=HABITS.filter(x=>x.rule).map(x=>x.k);HN=Object.fromEntries(HABITS.map(x=>[x.k,x.l]));CNT=h.count||null;MED=h.med||null;
@@ -266,11 +272,13 @@ function openRepeat(t){const nx=nextOcc(t.repeat,t.due),end=(t.repeat.match(/end
  sheet(`<h2>Complete repeating task</h2><p style="margin-top:0"><b>${esc(t.task)}</b><br><span class="small muted">${esc(t.repeat)}</span></p>
  ${over?`<p>The series ends ${esc(end)}, so the whole task will be marked Done.</p>`:`<p class="small muted">This occurrence is logged as Done, and the task moves to its next date.</p><div class="fgrid"><label class="f">Next date<input type="date" id="rpD" value="${esc(nx.slice(0,10))}"></label><label class="f">Time<input type="time" id="rpT" value="${esc(nx.slice(11,16))}"></label></div>`}
  <div class="row" style="margin-top:14px"><button class="btn" data-close>Cancel</button><span class="grow"></span><button class="btn pri" id="rpGo">${over?'Mark Done':'Log and move'}</button></div>`);
- $('#rpGo').onclick=async()=>{const now=qNow();const b=$('#rpGo');b.disabled=true;
+ $('#rpGo').onclick=async()=>{const now=qNow();let undo=()=>reopen(t),next='';const b=$('#rpGo');b.disabled=true;
   try{if(over)commit([editOp(t,{B:'Done',N:now})]);
-   else{const d=$('#rpD').value;if(!d){toast('Pick the next date first',{err:1});b.disabled=false;return}const nd=d+($('#rpT').value?' '+$('#rpT').value:'');
-    commit([{k:'a',key:'n'+uid(),vals:taskToRow({...t,status:'Done',repeat:'',details:'Occurrence of: '+t.task,created:now,completed:now})},editOp(t,{D:nd,...(d===nx.slice(0,10)&&keepDay(t.repeat,t.due,d)?{I:keepDay(t.repeat,t.due,d)}:{})})])}
-   closeSheet();toast(`Done · ${t.task}`)}catch(e){b.disabled=false;toast(errText(e),{err:1})}}}
+   else{const d=$('#rpD').value;if(!d){toast('Pick the next date first',{err:1});b.disabled=false;return}const nd=d+($('#rpT').value?' '+$('#rpT').value:''),key='n'+uid(),log='Occurrence of: '+t.task;next=' · next '+dayLbl(d);
+    /* rows are never deleted: the history row stays, marked as cancelled */
+    undo=()=>{try{commit([editOp(t,{D:t.due,I:guard(t.repeat)}),{k:'e',row:key,task:t.task,created:now,set:{L:guard(log+' · Cancelled (undone)')}}]);toast(`Undone · ${t.task}${t.due?' · due '+dayLbl(t.due.slice(0,10)):''}`)}catch(e){toast(errText(e),{err:1})}};
+    commit([{k:'a',key,vals:taskToRow({...t,status:'Done',repeat:'',details:log,created:now,completed:now})},editOp(t,{D:nd,...(d===nx.slice(0,10)&&keepDay(t.repeat,t.due,d)?{I:keepDay(t.repeat,t.due,d)}:{})})])}
+   closeSheet();toast(`Done · ${t.task}${next}`,{undo})}catch(e){b.disabled=false;toast(errText(e),{err:1})}}}
 
 /* ---------- repeat picker: the rule is chosen from a list and written to the sheet in words nextOcc can read ---------- */
 const REPS=[['','Does not repeat'],['day','Every day'],['week','Every week'],['2w','Every 2 weeks'],['month','Every month'],['3m','Every 3 months'],['year','Every year']];
