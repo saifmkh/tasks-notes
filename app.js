@@ -1,6 +1,6 @@
 /* The page and this code must be the same version. Raise it in four places together: here, twice in index.html (data-v and app.js?v=), and in sw.js.
    If the device kept an older page, fetch the new one and reload once instead of running the wrong pair. */
-const APPV='17';
+const APPV='18';
 if(document.documentElement.dataset.v!==APPV){let first=false;try{first=sessionStorage.getItem('tn:reload')!==APPV;sessionStorage.setItem('tn:reload',APPV)}catch{}
  if(first&&navigator.onLine!==false){fetch('./',{cache:'reload'}).catch(()=>{}).finally(()=>location.reload());throw new Error('Updating the app: reloading')}}
 {
@@ -253,9 +253,12 @@ async function complete(t){
 async function reopen(t){try{commit([editOp(t,{B:'To do',N:''})]);toast(`Reopened · ${t.task}`)}catch(e){toast(errText(e),{err:1})}}
 function nextOcc(rule,due){const r=rule.toLowerCase(),base=(due||qToday()).slice(0,10),time=due&&due.length>10?due.slice(10):'';let n='';
  const days=WDL.map((w,i)=>r.includes(w)||r.includes(w.slice(0,3)+' ')?i:-1).filter(i=>i>=0);
- let m;if(m=r.match(/every (\d+) days?/))n=addDays(base,+m[1]);else if(/every day|daily/.test(r))n=addDays(base,1);else if(m=r.match(/every (\d+) weeks?/))n=addDays(base,7*m[1]);else if(days.length){for(let i=1;i<=7;i++){const c=addDays(base,i);if(days.includes(wday(c))){n=c;break}}}else if(/every week|weekly/.test(r))n=addDays(base,7);else if(/every month|monthly/.test(r)){const [y,mo,d]=base.split('-').map(Number);const len=k=>new Date(Date.UTC(y,k,0)).getUTCDate(),want=+(r.match(/on day (\d+)/)||r.match(/starting \d{4}-\d{2}-(\d{2})/)||[])[1]||0;
+ let m;if(m=r.match(/every (\d+) days?/))n=addDays(base,+m[1]);else if(/every day|daily/.test(r))n=addDays(base,1);else if(m=r.match(/every (\d+) weeks?/)){n=addDays(base,7*m[1]);/* a named day wins over one date moved by hand */if(days.length===1)n=addDays(n,(days[0]-wday(n)+10)%7-3)}else if(days.length){for(let i=1;i<=7;i++){const c=addDays(base,i);if(days.includes(wday(c))){n=c;break}}}else if(/every week|weekly/.test(r))n=addDays(base,7);else if(m=r.match(/every month|monthly|every (\d+) months?/)){const [y,mo,d]=base.split('-').map(Number),step=+m[1]||1;const len=k=>new Date(Date.UTC(y,k,0)).getUTCDate(),on=+(r.match(/on day (\d+)/)||[])[1]||0,want=on||+(r.match(/starting \d{4}-\d{2}-(\d{2})/)||[])[1]||0;
   /* a month too short for the 29th to 31st moves only its own date: the next one goes back to the wanted day */
-  n=utc2ymd(Date.UTC(y,mo,Math.min(d===len(mo)&&want>d?want:d,len(mo+1))))}else if(/every year|yearly|annual/.test(r)){const [y,mo,d]=base.split('-');n=`${+y+1}-${mo}-${d}`}
+  const at=(k,x)=>utc2ymd(Date.UTC(y,k-1,Math.min(x,len(k))));
+  /* "on day 25" stays on the 25th even when one date was moved by hand, a little early or late */
+  if(on){let k=mo+step-1;while(ymd2utc(at(k,on))-ymd2utc(base)<14*864e5)k++;n=step>1?at(mo+step,on):at(k,on)}
+  else n=at(mo+step,d===len(mo)&&want>d?want:d)}else if(/every year|yearly|annual/.test(r)){const [y,mo,d]=base.split('-').map(Number);n=utc2ymd(Date.UTC(y+1,mo-1,Math.min(d,new Date(Date.UTC(y+1,mo,0)).getUTCDate())))}
  return n?n+time:''}
 /* the wanted day is noted in the rule the first time a short month would lose it */
 function keepDay(rule,due,nd){const a=+(due||'').slice(8,10),b=+nd.slice(8,10);return /every month|monthly/i.test(rule)&&!/on day \d|starting \d{4}-/i.test(rule)&&a>28&&b<a?rule.trim()+' on day '+a:''}
@@ -268,6 +271,34 @@ function openRepeat(t){const nx=nextOcc(t.repeat,t.due),end=(t.repeat.match(/end
    else{const d=$('#rpD').value;if(!d){toast('Pick the next date first',{err:1});b.disabled=false;return}const nd=d+($('#rpT').value?' '+$('#rpT').value:'');
     commit([{k:'a',key:'n'+uid(),vals:taskToRow({...t,status:'Done',repeat:'',details:'Occurrence of: '+t.task,created:now,completed:now})},editOp(t,{D:nd,...(d===nx.slice(0,10)&&keepDay(t.repeat,t.due,d)?{I:keepDay(t.repeat,t.due,d)}:{})})])}
    closeSheet();toast(`Done · ${t.task}`)}catch(e){b.disabled=false;toast(errText(e),{err:1})}}}
+
+/* ---------- repeat picker: the rule is chosen from a list and written to the sheet in words nextOcc can read ---------- */
+const REPS=[['','Does not repeat'],['day','Every day'],['week','Every week'],['2w','Every 2 weeks'],['month','Every month'],['3m','Every 3 months'],['year','Every year']];
+const cap=w=>w[0].toUpperCase()+w.slice(1);
+/* k: one of REPS, or 'own' for wording that is not in the list, which is kept as it is */
+function readRule(rule,due){const s=String(rule||'').trim(),start=(s.match(/starting (\d{4}-\d{2}-\d{2})/i)||[])[1]||'',end=(s.match(/ending (\d{4}-\d{2}-\d{2})/i)||[])[1]||'',base=(due||start||qToday()).slice(0,10);
+ const c=s.toLowerCase().replace(/\s*(starting|ending) \d{4}-\d{2}-\d{2}/g,'').trim(),o={k:'own',days:[wday(base)],dom:+base.slice(8),start,end};let m;
+ if(!c)o.k='';else if(/^(every day|daily)$/.test(c))o.k='day';else if(/^(every week|weekly)$/.test(c))o.k='week';else if(m=c.match(/^every 2 weeks(?: on ([a-z]+))?$/)){const i=WDL.indexOf(m[1]);if(!m[1]||i>=0){o.k='2w';if(i>=0)o.days=[i]}}else if(/^(every year|yearly)$/.test(c))o.k='year';
+ else if(m=c.match(/^(every month|monthly|every 3 months)(?: on day (\d+))?$/)){o.k=m[1]==='every 3 months'?'3m':'month';o.dom=+m[2]||+start.slice(8)||o.dom}
+ else if(m=c.match(/^every (.+)$/)){const d=m[1].split(/\s*(?:,|and)\s*/).filter(Boolean).map(x=>WDL.indexOf(x));if(d.length&&!d.includes(-1)){o.k='week';o.days=[...new Set(d)].sort()}}
+ return o}
+function ruleText(o,date){if(!o.k)return '';const core={day:'every day',week:'every '+o.days.map(i=>cap(WDL[i])).join(' and '),'2w':'every 2 weeks on '+cap(WDL[o.days[0]]),month:'every month on day '+o.dom,'3m':'every 3 months on day '+o.dom,year:'every year'}[o.k];
+ return `${core}${date||o.start?' starting '+(o.start||date):''}${o.end?' ending '+o.end:''}`}
+/* box: where it is drawn. get and set: the date it belongs to. ends: also offer an end date. live: the rule follows the date (a new task) */
+function repPicker(box,{rule='',get,set,ends,live}){let o=readRule(rule,get()),dirty=false,from=get();/* from: the date he picked, which the next chosen day is counted from */
+ const text=()=>o.k==='own'||!dirty&&rule?rule:ruleText(o,get());
+ const note=()=>{const d=get(),r=text();if(!r)return '';const t=d&&nextOcc(r,d);if(!t)return o.k==='own'?'The app cannot work out the next date from this wording. Choose one from the list.':'';return o.end&&t>o.end?'This is the last one':'After that: '+dayLbl(t)+(t.slice(0,4)===qToday().slice(0,4)?'':' '+t.slice(0,4))};
+ const draw=()=>{box.innerHTML=`<select data-r="k" aria-label="Repeat">${o.k==='own'?`<option value="own" selected>${esc(rule)}</option>`:''}${REPS.map(([k,l])=>`<option value="${k}"${k===o.k?' selected':''}>${l}</option>`).join('')}</select>
+  ${o.k==='month'||o.k==='3m'?`<select data-r="dom" aria-label="Day of the month">${Array.from({length:31},(_,i)=>`<option value="${i+1}"${i+1===o.dom?' selected':''}>${i<30?'On day '+(i+1):'On the last day'}</option>`).join('')}</select>`:''}${o.k==='week'||o.k==='2w'?`<div class="wds" role="group" aria-label="${o.k==='week'?'Days':'Day'}">${WD.map((w,i)=>`<button type="button" data-d="${i}" aria-pressed="${o.days.includes(i)}" aria-label="${cap(WDL[i])}">${w.slice(0,2)}</button>`).join('')}</div>`:''}
+  ${ends&&o.k&&o.k!=='own'?`<label class="f">Ends (optional)<input type="date" data-r="end" value="${esc(o.end)}"></label>`:''}<div class="small muted rnote" aria-live="polite">${esc(note())}</div>`};
+ const fromDate=()=>{const d=get();if(!d)return;const i=wday(d);if(!o.days.includes(i))o.days=o.k==='week'&&o.days.length>1?[...o.days,i].sort():[i];if(!(o.dom>+d.slice(8)&&addDays(d,1).slice(8)==='01'))o.dom=+d.slice(8)};
+ const first=()=>{if(!get())set(qToday());from=from||get()};
+ const toDom=()=>{let d=from;while(+d.slice(8)!==o.dom&&!(+d.slice(8)<o.dom&&addDays(d,1).slice(8)==='01'))d=addDays(d,1);if(d!==get())set(d)};
+ box.onchange=e=>{const r=e.target.dataset.r;if(r==='k'){dirty=true;o.k=e.target.value;if(o.k){first();o.days=[wday(get())];o.dom=+get().slice(8)}draw();box.querySelector('select').focus()}else if(r==='dom'){dirty=true;o.dom=+e.target.value;first();toDom();draw();box.querySelector('[data-r=dom]').focus()}else if(r==='end'){dirty=true;o.end=e.target.value;draw()}box.dispatchEvent(new Event('input',{bubbles:true}))};
+ box.onclick=e=>{const b=e.target.closest('[data-d]');if(!b)return;const i=+b.dataset.d;if(o.k==='2w')o.days=[i];else if(o.days.includes(i)){if(o.days.length===1)return;o.days=o.days.filter(x=>x!==i)}else o.days=[...o.days,i].sort();dirty=true;first();
+  /* the first date moves to the next chosen day */
+  let d=o.k==='2w'?from:get();while(!o.days.includes(wday(d)))d=addDays(d,1);if(d!==get())set(d);draw();box.querySelector(`[data-d="${i}"]`).focus();box.dispatchEvent(new Event('input',{bubbles:true}))};
+ draw();return {text,moved(){from=get();if(live&&!get())o.k='';if(live||dirty)fromDate();if(live)o.start='';draw()},clear(){rule='';from='';dirty=false;o=readRule('',get());draw()}}}
 
 /* ---------- editor ---------- */
 const sel=(id,arr,v,blank)=>`<select id="${id}">${blank?'<option value=""></option>':''}${arr.map(a=>`<option${a===v?' selected':''}>${esc(a)}</option>`).join('')}${v&&!arr.includes(v)?`<option selected>${esc(v)}</option>`:''}</select>`;
@@ -286,12 +317,13 @@ function openEditor(t,pre){const isNew=!t;t=t||{row:null,task:'',status:'To do',
  <details class="tfold" id="eMore"${t.repeat?' open':''}><summary>More options<span class="n sum" id="eSum"></span></summary><div class="fgrid two">
  <label class="f">Area${sel('eArea',AREAS,t.area,1)}</label><label class="f">Label${sel('eLab',LABELS,t.labels,1)}</label>
  <label class="f">Project<input type="text" id="eProj" list="projList" value="${esc(t.project)}"><datalist id="projList">${projects.map(p=>`<option value="${esc(p)}">`).join('')}</datalist></label><label class="f">Status${sel('eStatus',STATUSES,t.status)}</label>
- <label class="f full">Repeat<input type="text" id="eRep" placeholder="every Tuesday starting 2026-12-01 ending 2026-12-29" value="${esc(t.repeat)}"></label>
+ ${isShop(t)?`<input type="hidden" id="eRep" value="${esc(t.repeat)}">`:`<div class="f full">Repeat<div class="rep" id="eRepBox"></div><input type="hidden" id="eRep" value="${esc(t.repeat)}"></div>`}
  <label class="f">Estimate (min)<input type="number" id="eEst" value="${esc(t.est)}"></label><label class="f">Link<input type="url" id="eLink" value="${esc(t.link)}"></label>
  <label class="f">Source${sel('eSrc',SOURCES,t.source,1)}</label><label class="f">Created on<input type="text" id="eCr" value="${esc(isNew?qNow():t.created)}"></label>
  <label class="f full">Completed on<input type="text" id="eCo" value="${esc(t.completed)}" placeholder="YYYY-MM-DD HH:MM"></label></div></details>
  <div class="row" style="margin-top:14px"><span class="grow"></span><button class="btn" data-close>Close</button><button class="btn pri" id="eSave">${isNew?'Add task':'Save'}</button></div>`);
  $$('#sheet [data-pri]').forEach(b=>b.onclick=()=>{$('#ePri').value=b.dataset.pri;$$('#sheet [data-pri]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});
+ if($('#eRepBox')){const rp=repPicker($('#eRepBox'),{rule:t.repeat,get:()=>$('#eDate').value,set:d=>{$('#eDate').value=d},ends:true,live:isNew}),put=()=>{$('#eRep').value=rp.text()};$('#eRepBox').addEventListener('input',put);$('#eDate').addEventListener('input',()=>{rp.moved();put();sum()})}
  const sum=()=>{const pj=$('#eProj').value.trim(),st=$('#eStatus').value;$('#eSum').textContent=[$('#eArea').value,$('#eLab').value,pj==='Inbox'?'':pj,st==='To do'?'':st,$('#eRep').value.trim()?'repeats':''].filter(Boolean).join(' · ')};sum();$('#eMore').addEventListener('input',sum);
  if(!isNew)$('#eDots').onclick=()=>$('#eDots').setAttribute('aria-expanded',String(!$('#eActs').classList.toggle('hide')));
  const read=()=>{const n={...t,task:$('#eTask').value.trim(),status:$('#eStatus').value,priority:$('#ePri').value,due:$('#eDate').value?($('#eDate').value+($('#eTime').value?' '+$('#eTime').value:'')):'',area:$('#eArea').value,labels:$('#eLab').value,project:$('#eProj').value.trim(),source:$('#eSrc').value,repeat:$('#eRep').value.trim(),est:$('#eEst').value,link:$('#eLink').value.trim(),details:$('#eDet').value.trim()};n.created=$('#eCr').value.trim();n.completed=$('#eCo').value.trim();if(n.status==='Done'&&!n.completed)n.completed=qNow();return n};
@@ -344,46 +376,26 @@ function closeSheet(){$('#ov').classList.add('hide');$('#sheet').innerHTML=''}
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').classList.contains('hide'))closeSheet()});
 
-/* ---------- quick add: understands simple dates, times, P1-P4, "every ...", "buy ..." ---------- */
-const MRE='jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
-const DRE='sunday|monday|tuesday|wednesday|thursday|friday|saturday|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun';
-const wdIdx=w=>WDL.findIndex(d=>d.startsWith(w.toLowerCase().slice(0,3)));
-function quick(line){let s=' '+line.replace(/\s+/g,' ').trim()+' ',pri='P4',date='',time='',rep='';const td=qToday(),now=qNow().slice(11);
- let m=s.match(/^\s*(?:buy|add)\s+(.+?)\s+to\s+(?:the\s+|my\s+)?shopping(?:\s+list)?\s*$/i)||s.match(/^\s*buy\s+(.+?)\s*$/i);
- if(m)return {shop:m[1].split(/\s*(?:,|;|\band\b)\s*/i).filter(Boolean).map(x=>x.charAt(0).toUpperCase()+x.slice(1))};
- const take=(re,f)=>{const k=s.match(re);if(!k||f(k)===false)return false;s=(s.slice(0,k.index)+' '+s.slice(k.index+k[0].length)).replace(/\s+/g,' ');if(!s.endsWith(' '))s+=' ';return true};
- const P2=n=>String(n).padStart(2,'0'),mk=(y,mo,d)=>{const t=new Date(Date.UTC(y,mo-1,d));return t.getUTCMonth()===mo-1&&t.getUTCDate()===+d?utc2ymd(t.getTime()):''};
- const ymd=(d,mo,y)=>{let r=mk(y?(+y<100?2000+ +y:+y):+td.slice(0,4),mo,d);if(r&&!y&&r<td)r=mk(+td.slice(0,4)+1,mo,d);return r};
- const mIdx=x=>MON.findIndex(k=>k.toLowerCase()===x.toLowerCase().slice(0,3))+1;
- take(/^\s*(?:please\s+)?(?:remind me|remember)\s+(?:to|that)?\s*/i,()=>1);
- take(/\sp([1-4])(?=\s)/i,k=>{pri='P'+k[1]});
- take(/\s(?:at\s+|@\s*)?(\d{1,2})(?:[:.](\d{2}))?\s?(am|pm)(?=[\s,.])/i,k=>{let h=+k[1];if(h>12||!h)return false;h=h%12+(/pm/i.test(k[3])?12:0);time=P2(h)+':'+(k[2]||'00')})||take(/\s(?:at\s+|@\s*)?([01]?\d|2[0-3]):([0-5]\d)(?=[\s,.])/i,k=>{time=P2(k[1])+':'+k[2]})||take(/\sat noon(?=\s)/i,()=>{time='12:00'});
- const nextWd=(i,strict)=>{for(let n=strict?1:0;n<8;n++){const c=addDays(td,n);if(wday(c)===i&&(n||!time||time>now))return c}return ''};
- take(new RegExp(`\\severy\\s+(day|week|month|year|\\d+ (?:days?|weeks?)|(?:${DRE})(?:\\s*(?:,|and)\\s*(?:${DRE}))*)(?=\\s)`,'i'),k=>{const w=[...k[1].matchAll(new RegExp('\\b(?:'+DRE+')\\b','gi'))].map(x=>wdIdx(x[0]));
-  if(w.length){date=w.map(i=>nextWd(i)).sort()[0];rep='every '+w.map(i=>WDL[i][0].toUpperCase()+WDL[i].slice(1)).join(' and ')}else{date=time&&time<=now?addDays(td,1):td;rep='every '+k[1].toLowerCase()}});
- if(!date)take(/\s(?:on\s+)?(\d{4}-\d{2}-\d{2})(?=\s)/,k=>{date=k[1]})
- ||take(/\s(?:the\s+)?day after tomorrow(?=\s)/i,()=>{date=addDays(td,2)})||take(/\s(?:by\s+)?(?:tomorrow|tmrw|tmr)(?=[\s,])/i,()=>{date=addDays(td,1)})||take(/\s(?:by\s+)?today(?=[\s,])/i,()=>{date=td})||take(/\stonight(?=[\s,])/i,()=>{date=td;time=time||'20:00'})
- ||take(/\sin (\d{1,3}) (day|week)s?(?=\s)/i,k=>{date=addDays(td,k[1]*(/week/i.test(k[2])?7:1))})||take(/\snext week(?=\s)/i,()=>{date=addDays(td,7)})
- ||take(new RegExp(`\\s(?:on\\s+|by\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(${MRE})(?:\\s+(\\d{4}))?(?=[\\s,])`,'i'),k=>{date=ymd(k[1],mIdx(k[2]),k[3]);return !!date})
- ||take(new RegExp(`\\s(?:on\\s+|by\\s+)?(${MRE})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?(?=[\\s,])`,'i'),k=>{date=ymd(k[2],mIdx(k[1]),k[3]);return !!date})
- ||take(/\s(?:on\s+|by\s+)(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?=\s)/i,k=>{date=ymd(k[1],k[2],k[3]);return !!date})
- ||take(/\s(?:(on|by|next|this)\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)(?=[\s,])/i,k=>{date=nextWd(wdIdx(k[2]),/next/i.test(k[1]||''))})
- ||take(/\s(on|by|next|this)\s+(mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)(?=[\s,])/i,k=>{date=nextWd(wdIdx(k[2]),/next/i.test(k[1]))})
- ||take(/\s(mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)(?=\s*$)/i,k=>{date=nextWd(wdIdx(k[1]))});
- if(!time)take(/\sat (\d{1,2})(?=\s*$)/i,k=>{let h=+k[1];if(h>23)return false;if(h<7)h+=12;time=P2(h)+':00'});
- if(time&&!date)date=time>now?td:addDays(td,1);
- let task=s.trim().replace(/(?:\s+(?:on|at|by|due))+$/i,'').replace(/^[\s,.;:-]+|[\s,;:-]+$/g,'');if(!task)return null;task=task.charAt(0).toUpperCase()+task.slice(1);
- let due=date+(date&&time?' '+time:'');
- if(/^meeting\b/i.test(task)&&time){task='Meeting: '+(task.replace(/^meeting\s*:?\s*(?:with\s+)?/i,'')||'meeting')+' at '+time;const t=new Date(ymd2utc(date)+(+time.slice(0,2)*60+ +time.slice(3)-30)*6e4);due=utc2ymd(t.getTime())+` ${P2(t.getUTCHours())}:${P2(t.getUTCMinutes())}`}
- return {t:{task,status:'To do',priority:pri,due,project:'Inbox',area:'',labels:'',source:'Manual',repeat:rep?`${rep} starting ${date}`:'',est:'',link:'',details:'',created:qNow(),completed:''}}}
-async function quickAdd(text){const adds=[],skip=[],openK=shopOpenKeys();
- for(const l of text.split('\n')){const r=quick(l);if(!r)continue;if(r.shop){for(const n of r.shop){if(openK.has(norm(n))){skip.push(n);continue}openK.add(norm(n));adds.push(shopNew(n))}continue}
-  const d=findDup(r.t);if(d&&!S.dupDone[r.t.task]){S.dupDone[r.t.task]=1;toast(`Looks like a duplicate of “${d.task}”. Tap Add again to add anyway.`,{err:1});return}adds.push(r.t)}
- if(!adds.length){if(skip.length)toast('Already on the shopping list: '+skip.join(', '));return}
+/* ---------- add box: the text is the task title, exactly as typed. Date, time, repeat and priority are chosen below it ---------- */
+const nlRep=repPicker($('#nlRep'),{get:()=>$('#nlDate').value,set:d=>{$('#nlDate').value=d;nlUI()},live:true});
+const nlSet=()=>!!($('#nlDate').value||$('#nlTime').value||$('#nlPri').value!=='P4'||nlRep.text());
+function nlUI(){const d=$('#nlDate').value,td=qToday();$$('#nlOpts [data-day]').forEach(b=>b.setAttribute('aria-pressed',String(d===addDays(td,+b.dataset.day))));$('#nlClear').classList.toggle('hide',!nlSet())}
+function nlOpen(on){$('#nlOpts').classList.toggle('hide',!on)}
+function nlReset(){$('#nlDate').value='';$('#nlTime').value='';$('#nlPri').value='P4';nlRep.clear();nlUI()}
+async function addTyped(text){const due=$('#nlDate').value?$('#nlDate').value+($('#nlTime').value?' '+$('#nlTime').value:''):'',adds=[];
+ for(const l of text.split('\n').map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean)){const t={task:cap(l),status:'To do',priority:$('#nlPri').value,due,project:'Inbox',area:'',labels:'',source:'Manual',repeat:nlRep.text(),est:'',link:'',details:'',created:qNow(),completed:''};
+  const d=findDup(t);if(d&&!S.dupDone[t.task]){S.dupDone[t.task]=1;toast(`Looks like a duplicate of “${d.task}”. Tap Add again to add anyway.`,{err:1});return}adds.push(t)}
+ if(!adds.length)return;
  try{await appendRows(adds)}catch(e){toast(errText(e),{err:1});return}
- $('#nlText').value='';grow();keepDrafts();const a=adds[0],one=adds.length===1,last=S.tasks[S.tasks.length-1];
- toast(one?`Added${isShop(a)?' to Shopping':''} · ${a.task}${a.due?' · '+dayLbl(a.due.slice(0,10))+a.due.slice(10):''}${a.priority!=='P4'?' · '+a.priority:''}`:`${adds.length} added${adds.every(isShop)?' to Shopping':''}`,one&&!isShop(a)?{act:['Edit',()=>openEditor(S.tasks.find(t=>t.row===(KEY[last.row]||last.row))||last)]}:{})}
-$('#nlGo').onclick=()=>{const v=$('#nlText').value;if(v.trim())quickAdd(v);else openEditor(null)};
+ $('#nlText').value='';nlReset();grow();keepDrafts();const a=adds[0],one=adds.length===1,last=S.tasks[S.tasks.length-1];
+ toast(one?`Added · ${a.task}${a.due?' · '+dayLbl(a.due.slice(0,10))+a.due.slice(10):''}${a.repeat?' · repeats':''}${a.priority!=='P4'?' · '+a.priority:''}`:`${adds.length} added`,one?{act:['Edit',()=>openEditor(S.tasks.find(t=>t.row===(KEY[last.row]||last.row))||last)]}:{})}
+$('#nlGo').onclick=()=>{const v=$('#nlText').value;if(v.trim())addTyped(v);else openEditor(null)};
+$('#nlText').addEventListener('focus',()=>nlOpen(true));
+$('#nlDate').addEventListener('input',()=>{if(!$('#nlDate').value)$('#nlTime').value='';nlRep.moved();nlUI()});
+$('#nlTime').addEventListener('input',()=>{const t=$('#nlTime').value;if(t&&!$('#nlDate').value){$('#nlDate').value=t>qNow().slice(11)?qToday():addDays(qToday(),1);nlRep.moved()}nlUI()});
+$('#nlPri').addEventListener('input',nlUI);$('#nlRep').addEventListener('input',nlUI);$('#nlClear').onclick=nlReset;
+$('#nlOpts').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(!b)return;const d=addDays(qToday(),+b.dataset.day);$('#nlDate').value=$('#nlDate').value===d&&!nlRep.text()?'':d;$('#nlDate').dispatchEvent(new Event('input',{bubbles:true}))});
+document.addEventListener('click',e=>{if(e.target.isConnected&&!e.target.closest('#askBox')&&!$('#nlText').value.trim()&&!nlSet())nlOpen(false)});
 function grow(){const t=$('#nlText');t.style.height='auto';t.style.height=Math.min(200,Math.max(48,t.scrollHeight+2))+'px'}
 $('#nlText').addEventListener('input',grow);
 $('#nlText').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#nlGo').click()}});
@@ -1018,7 +1030,7 @@ document.addEventListener('input',()=>{bk.armed=0;backSoon()});
 let gymTyped=false;const GYM=['gEx','gW','gR','gS'];
 function keepDrafts(){if(pref.keep!=='on'){localStorage.removeItem('tn:drafts');return}ls.set('drafts',{day:qToday(),nl:$('#nlText').value,shop:S.shopDraft||'',gym:gymTyped?GYM.map(k=>$('#'+k).value):null,bw:$('#bwIn').value})}
 document.addEventListener('input',e=>{const k=e.target.id;if(GYM.includes(k))gymTyped=true;if(GYM.includes(k)||['nlText','shopIn','bwIn'].includes(k))keepDrafts()});
-function restoreDrafts(){const d=ls.get('drafts',null);if(!d)return;$('#nlText').value=d.nl||'';S.shopDraft=d.shop||'';if(d.day!==qToday())return;$('#bwIn').value=d.bw||'';if(d.gym){gymTyped=true;GYM.forEach((k,i)=>$('#'+k).value=d.gym[i]||'')}}
+function restoreDrafts(){const d=ls.get('drafts',null);if(!d)return;$('#nlText').value=d.nl||'';if(d.nl)nlOpen(true);S.shopDraft=d.shop||'';if(d.day!==qToday())return;$('#bwIn').value=d.bw||'';if(d.gym){gymTyped=true;GYM.forEach((k,i)=>$('#'+k).value=d.gym[i]||'')}}
 /* a health box saves when it is left: leaving the app counts too */
 document.addEventListener('visibilitychange',()=>{const i=document.activeElement;if(document.visibilityState==='hidden'&&i?.matches?.('#hForm [data-hi]')&&(habOf(H.day)?.[i.dataset.hi]||'')!==i.value.trim())setHab(H.day,{[i.dataset.hi]:i.value.trim()},true)});
 
